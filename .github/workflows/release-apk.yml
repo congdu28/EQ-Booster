@@ -41,14 +41,18 @@ jobs:
         run: |
           echo "$EQ_KEYSTORE_BASE64" | base64 -d > app/release-custom.keystore
 
-      - name: Run unit tests and build release APK
+      - name: Run unit tests
+        run: |
+          ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=2 --stacktrace -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+
+      - name: Build release APK
         env:
           EQ_KEYSTORE_PATH: ${{ secrets.EQ_KEYSTORE_BASE64 != '' && 'release-custom.keystore' || '' }}
           EQ_STORE_PASSWORD: ${{ secrets.EQ_STORE_PASSWORD }}
           EQ_KEY_ALIAS: ${{ secrets.EQ_KEY_ALIAS }}
           EQ_KEY_PASSWORD: ${{ secrets.EQ_KEY_PASSWORD }}
         run: |
-          ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 --stacktrace -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
 
       - name: Determine version tag and prepare APK
         id: meta
