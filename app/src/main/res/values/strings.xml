@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">EQ Booster</string>
+    <string name="notification_channel_name">EQ Booster Audio Engine</string>
+    <string name="notification_channel_desc">Giữ bộ xử lý âm thanh EQ chạy ổn định cho mọi ứng dụng</string>
+</resources>

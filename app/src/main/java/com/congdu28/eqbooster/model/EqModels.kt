@@ -1,0 +1,173 @@
+package com.congdu28.eqbooster.model
+
+val EQ_BAND_FREQUENCIES_HZ = intArrayOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+val EQ_PRE_CUTOFF_FREQUENCIES_HZ = floatArrayOf(
+    45f, 90f, 180f, 360f, 720f, 1450f, 2900f, 5800f, 11500f, 20000f
+)
+
+const val EQ_BAND_COUNT = 10
+const val MIN_BAND_GAIN_DB = -15f
+const val MAX_BAND_GAIN_DB = 15f
+
+enum class EngineMode(val label: String, val description: String) {
+    AUTO(
+        label = "Tự động (Khuyên dùng)",
+        description = "Ưu tiên DynamicsProcessing 10-band có Limiter chống rè trên Android 9+, tự lùi về Legacy nếu máy không hỗ trợ."
+    ),
+    DYNAMICS_PROCESSING(
+        label = "DynamicsProcessing 10-Band",
+        description = "Bộ xử lý chuẩn Android 9+: 10 dải tần, nén đa băng (MBC) và Limiter bảo vệ loa."
+    ),
+    LEGACY(
+        label = "Cổ điển (Legacy 5-Band)",
+        description = "Dùng Equalizer + BassBoost + LoudnessEnhancer gốc, tương thích tốt với một số ROM đặc thù."
+    )
+}
+
+enum class SessionMode(val label: String, val description: String) {
+    HYBRID(
+        label = "Kết hợp thông minh (Hybrid)",
+        description = "Tự gắn EQ vào từng app phát nhạc (Spotify, Zing...) đồng thời xử lý Global Mix cho YouTube, TikTok, Game."
+    ),
+    SESSION_ONLY(
+        label = "Theo từng App (Session)",
+        description = "Chỉ can thiệp khi trình phát nhạc gửi phiên âm thanh chuẩn. Tương thích cao nhất nếu máy có sẵn Dolby Atmos."
+    ),
+    GLOBAL_MIX(
+        label = "Toàn hệ thống (Global Mix 0)",
+        description = "Áp trực tiếp lên ngõ ra tổng của toàn máy (mọi video, game, trình duyệt)."
+    )
+}
+
+enum class OutputRoute(val label: String) {
+    SPEAKER("Loa ngoài"),
+    WIRED_HEADSET("Tai nghe dây"),
+    BLUETOOTH("Bluetooth"),
+    USB_AUDIO("USB / DAC")
+}
+
+enum class SpeakerType(val label: String) {
+    STEREO("Loa kép Stereo"),
+    MONO("Loa đơn Mono"),
+    SIGNATURE("Giả lập chất âm")
+}
+
+data class BoostMode(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val bandOffsetsDb: List<Float>,
+    val suggestedBassStrength: Int = 0,
+    val suggestedLoudnessMb: Int = 0,
+    val suggestedVirtualizerStrength: Int = 0
+)
+
+data class DeviceProfile(
+    val id: String,
+    val brandId: String,
+    val brandName: String,
+    val modelName: String,
+    val speakerType: SpeakerType,
+    val matchKeywords: List<String>,
+    val description: String,
+    val correctionCurve: List<Float>,
+    val recommendedPreAmpDb: Float,
+    val recommendedLimiterDb: Float
+)
+
+data class CustomPreset(
+    val id: String,
+    val name: String,
+    val settings: EqProfileSettings,
+    val createdAtMs: Long
+)
+
+data class EqProfileSettings(
+    val boostModeId: String = "balanced",
+    val deviceProfileId: String = "universal_stereo",
+    val preAmpDb: Float = 0f,
+    val userBandGainsDb: List<Float> = List(EQ_BAND_COUNT) { 0f },
+    val bassBoostStrength: Int = 200,
+    val loudnessBoostMb: Int = 250,
+    val virtualizerStrength: Int = 0,
+    val limiterEnabled: Boolean = true,
+    val limiterThresholdDb: Float = -1.0f,
+    val channelBalance: Float = 0f
+)
+
+data class AppSettings(
+    val isMasterEnabled: Boolean = true,
+    val engineMode: EngineMode = EngineMode.AUTO,
+    val sessionMode: SessionMode = SessionMode.HYBRID,
+    val autoSwitchByOutput: Boolean = true,
+    val autoStartOnBoot: Boolean = false,
+    val activeOutputRoute: OutputRoute = OutputRoute.SPEAKER,
+    val profilesByOutput: Map<OutputRoute, EqProfileSettings> = defaultProfilesMap(),
+    val customPresets: List<CustomPreset> = emptyList()
+) {
+    fun currentProfile(): EqProfileSettings {
+        val route = if (autoSwitchByOutput) activeOutputRoute else OutputRoute.SPEAKER
+        return profilesByOutput[route] ?: EqProfileSettings()
+    }
+
+    companion object {
+        fun defaultProfilesMap(defaultDeviceProfileId: String = "universal_stereo"): Map<OutputRoute, EqProfileSettings> {
+            return mapOf(
+                OutputRoute.SPEAKER to EqProfileSettings(
+                    boostModeId = "safe_loud",
+                    deviceProfileId = defaultDeviceProfileId,
+                    preAmpDb = 1.5f,
+                    bassBoostStrength = 250,
+                    loudnessBoostMb = 350,
+                    limiterEnabled = true,
+                    limiterThresholdDb = -1.0f
+                ),
+                OutputRoute.WIRED_HEADSET to EqProfileSettings(
+                    boostModeId = "balanced",
+                    deviceProfileId = "sig_harman_target",
+                    preAmpDb = 0f,
+                    bassBoostStrength = 200,
+                    loudnessBoostMb = 100,
+                    virtualizerStrength = 150,
+                    limiterEnabled = true,
+                    limiterThresholdDb = -0.8f
+                ),
+                OutputRoute.BLUETOOTH to EqProfileSettings(
+                    boostModeId = "mega_bass",
+                    deviceProfileId = "sig_jbl_bass",
+                    preAmpDb = 0.5f,
+                    bassBoostStrength = 350,
+                    loudnessBoostMb = 150,
+                    virtualizerStrength = 100,
+                    limiterEnabled = true,
+                    limiterThresholdDb = -0.8f
+                ),
+                OutputRoute.USB_AUDIO to EqProfileSettings(
+                    boostModeId = "balanced",
+                    deviceProfileId = "sig_harman_target",
+                    preAmpDb = 0f,
+                    bassBoostStrength = 100,
+                    loudnessBoostMb = 0,
+                    limiterEnabled = true,
+                    limiterThresholdDb = -0.5f
+                )
+            )
+        }
+    }
+}
+
+data class ServiceRuntimeState(
+    val isServiceRunning: Boolean = false,
+    val isMasterEnabled: Boolean = true,
+    val isBypassed: Boolean = false,
+    val activeEngineLabel: String = "Chưa khởi chạy",
+    val attachedSessionsCount: Int = 0,
+    val globalSessionAttached: Boolean = false,
+    val activeOutputRoute: OutputRoute = OutputRoute.SPEAKER,
+    val outputDeviceName: String = "Loa điện thoại",
+    val appliedBandsDb: List<Float> = List(EQ_BAND_COUNT) { 0f },
+    val effectivePreAmpDb: Float = 0f,
+    val statusMessage: String = "Sẵn sàng xử lý âm thanh",
+    val lastError: String? = null
+)

@@ -1,0 +1,323 @@
+package com.congdu28.eqbooster.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.congdu28.eqbooster.model.AppSettings
+import com.congdu28.eqbooster.model.BoostModesCatalog
+import com.congdu28.eqbooster.model.CustomPreset
+import com.congdu28.eqbooster.model.DeviceProfile
+import com.congdu28.eqbooster.model.EQ_BAND_COUNT
+import com.congdu28.eqbooster.model.EngineMode
+import com.congdu28.eqbooster.model.EqProfileSettings
+import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
+import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
+import com.congdu28.eqbooster.model.OutputRoute
+import com.congdu28.eqbooster.model.SessionMode
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+class EqRepository private constructor(context: Context) {
+    private val appContext = context.applicationContext
+    private val prefs: SharedPreferences =
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    val deviceProfiles: List<DeviceProfile> = DeviceProfileCatalog.load(appContext)
+    val detectedDevice: DetectedDeviceInfo = DeviceDetector.detectCurrentDevice(deviceProfiles)
+
+    private val _settings = MutableStateFlow(loadSettings())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    fun setMasterEnabled(enabled: Boolean) {
+        updateSettings { it.copy(isMasterEnabled = enabled) }
+    }
+
+    fun setEngineMode(mode: EngineMode) {
+        updateSettings { it.copy(engineMode = mode) }
+    }
+
+    fun setSessionMode(mode: SessionMode) {
+        updateSettings { it.copy(sessionMode = mode) }
+    }
+
+    fun setAutoSwitchByOutput(enabled: Boolean) {
+        updateSettings { it.copy(autoSwitchByOutput = enabled) }
+    }
+
+    fun setAutoStartOnBoot(enabled: Boolean) {
+        updateSettings { it.copy(autoStartOnBoot = enabled) }
+    }
+
+    fun setActiveOutputRoute(route: OutputRoute) {
+        updateSettings { it.copy(activeOutputRoute = route) }
+    }
+
+    fun selectBoostMode(boostModeId: String, applyRecommendedEffects: Boolean = true) {
+        val mode = BoostModesCatalog.findById(boostModeId)
+        updateCurrentProfile { current ->
+            if (applyRecommendedEffects && mode.id != "custom_pro") {
+                current.copy(
+                    boostModeId = mode.id,
+                    bassBoostStrength = mode.suggestedBassStrength,
+                    loudnessBoostMb = mode.suggestedLoudnessMb,
+                    virtualizerStrength = mode.suggestedVirtualizerStrength
+                )
+            } else {
+                current.copy(boostModeId = mode.id)
+            }
+        }
+    }
+
+    fun selectDeviceProfile(profileId: String) {
+        val profile = DeviceProfileCatalog.findById(deviceProfiles, profileId)
+        updateCurrentProfile { current ->
+            current.copy(
+                deviceProfileId = profile.id,
+                preAmpDb = profile.recommendedPreAmpDb,
+                limiterThresholdDb = profile.recommendedLimiterDb
+            )
+        }
+    }
+
+    fun setPreAmpDb(preAmpDb: Float) {
+        updateCurrentProfile { it.copy(preAmpDb = preAmpDb.coerceIn(-6f, 12f)) }
+    }
+
+    fun setBassBoostStrength(strength: Int) {
+        updateCurrentProfile { it.copy(bassBoostStrength = strength.coerceIn(0, 1000)) }
+    }
+
+    fun setLoudnessBoostMb(loudnessMb: Int) {
+        updateCurrentProfile { it.copy(loudnessBoostMb = loudnessMb.coerceIn(0, 1000)) }
+    }
+
+    fun setVirtualizerStrength(strength: Int) {
+        updateCurrentProfile { it.copy(virtualizerStrength = strength.coerceIn(0, 1000)) }
+    }
+
+    fun setLimiterEnabled(enabled: Boolean) {
+        updateCurrentProfile { it.copy(limiterEnabled = enabled) }
+    }
+
+    fun setChannelBalance(balance: Float) {
+        updateCurrentProfile { it.copy(channelBalance = balance.coerceIn(-1f, 1f)) }
+    }
+
+    fun setUserBandGain(bandIndex: Int, gainDb: Float) {
+        if (bandIndex !in 0 until EQ_BAND_COUNT) return
+        updateCurrentProfile { current ->
+            val updated = current.userBandGainsDb.toMutableList()
+            while (updated.size < EQ_BAND_COUNT) updated.add(0f)
+            updated[bandIndex] = gainDb.coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+            current.copy(userBandGainsDb = updated)
+        }
+    }
+
+    fun resetUserBandsFlat() {
+        updateCurrentProfile { current ->
+            current.copy(userBandGainsDb = List(EQ_BAND_COUNT) { 0f })
+        }
+    }
+
+    fun saveCurrentAsPreset(name: String) {
+        val cleanName = name.trim().ifEmpty { "Preset ${System.currentTimeMillis() % 1000}" }
+        val currentProfile = _settings.value.currentProfile()
+        val preset = CustomPreset(
+            id = UUID.randomUUID().toString(),
+            name = cleanName,
+            settings = currentProfile,
+            createdAtMs = System.currentTimeMillis()
+        )
+        updateSettings { s ->
+            s.copy(customPresets = listOf(preset) + s.customPresets)
+        }
+    }
+
+    fun applyCustomPreset(preset: CustomPreset) {
+        updateCurrentProfile { preset.settings }
+    }
+
+    fun importPreset(name: String, importedSettings: EqProfileSettings) {
+        val preset = CustomPreset(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().ifEmpty { "Preset chia sẻ" },
+            settings = importedSettings,
+            createdAtMs = System.currentTimeMillis()
+        )
+        updateSettings { s ->
+            val route = if (s.autoSwitchByOutput) s.activeOutputRoute else OutputRoute.SPEAKER
+            val updatedMap = s.profilesByOutput.toMutableMap()
+            updatedMap[route] = importedSettings
+            s.copy(
+                profilesByOutput = updatedMap,
+                customPresets = listOf(preset) + s.customPresets
+            )
+        }
+    }
+
+    fun deleteCustomPreset(presetId: String) {
+        updateSettings { s ->
+            s.copy(customPresets = s.customPresets.filterNot { it.id == presetId })
+        }
+    }
+
+    private fun updateCurrentProfile(transform: (EqProfileSettings) -> EqProfileSettings) {
+        updateSettings { current ->
+            val route = if (current.autoSwitchByOutput) current.activeOutputRoute else OutputRoute.SPEAKER
+            val existing = current.profilesByOutput[route] ?: EqProfileSettings()
+            val updatedMap = current.profilesByOutput.toMutableMap()
+            updatedMap[route] = transform(existing)
+            current.copy(profilesByOutput = updatedMap)
+        }
+    }
+
+    private fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        synchronized(this) {
+            val next = transform(_settings.value)
+            _settings.value = next
+            persistSettings(next)
+        }
+    }
+
+    private fun loadSettings(): AppSettings {
+        val raw = prefs.getString(KEY_SETTINGS_JSON, null)
+        val defaultMap = AppSettings.defaultProfilesMap(detectedDevice.matchedProfile.id)
+        if (raw.isNullOrBlank()) {
+            return AppSettings(profilesByOutput = defaultMap)
+        }
+        return try {
+            val obj = JSONObject(raw)
+            val profilesObj = obj.optJSONObject("profilesByOutput")
+            val map = defaultMap.toMutableMap()
+            if (profilesObj != null) {
+                for (route in OutputRoute.entries) {
+                    val pObj = profilesObj.optJSONObject(route.name)
+                    if (pObj != null) {
+                        map[route] = parseProfile(pObj)
+                    }
+                }
+            }
+
+            val presetsArr = obj.optJSONArray("customPresets")
+            val presets = ArrayList<CustomPreset>()
+            if (presetsArr != null) {
+                for (i in 0 until presetsArr.length()) {
+                    val item = presetsArr.getJSONObject(i)
+                    presets.add(
+                        CustomPreset(
+                            id = item.getString("id"),
+                            name = item.getString("name"),
+                            settings = parseProfile(item.getJSONObject("settings")),
+                            createdAtMs = item.optLong("createdAtMs", 0L)
+                        )
+                    )
+                }
+            }
+
+            AppSettings(
+                isMasterEnabled = obj.optBoolean("isMasterEnabled", true),
+                engineMode = parseEnum(obj.optString("engineMode"), EngineMode.AUTO),
+                sessionMode = parseEnum(obj.optString("sessionMode"), SessionMode.HYBRID),
+                autoSwitchByOutput = obj.optBoolean("autoSwitchByOutput", true),
+                autoStartOnBoot = obj.optBoolean("autoStartOnBoot", false),
+                activeOutputRoute = parseEnum(obj.optString("activeOutputRoute"), OutputRoute.SPEAKER),
+                profilesByOutput = map,
+                customPresets = presets
+            )
+        } catch (_: Throwable) {
+            AppSettings(profilesByOutput = defaultMap)
+        }
+    }
+
+    private fun persistSettings(settings: AppSettings) {
+        val profilesObj = JSONObject()
+        settings.profilesByOutput.forEach { (route, profile) ->
+            profilesObj.put(route.name, serializeProfile(profile))
+        }
+
+        val presetsArr = JSONArray()
+        settings.customPresets.forEach { preset ->
+            presetsArr.put(
+                JSONObject().apply {
+                    put("id", preset.id)
+                    put("name", preset.name)
+                    put("createdAtMs", preset.createdAtMs)
+                    put("settings", serializeProfile(preset.settings))
+                }
+            )
+        }
+
+        val root = JSONObject().apply {
+            put("isMasterEnabled", settings.isMasterEnabled)
+            put("engineMode", settings.engineMode.name)
+            put("sessionMode", settings.sessionMode.name)
+            put("autoSwitchByOutput", settings.autoSwitchByOutput)
+            put("autoStartOnBoot", settings.autoStartOnBoot)
+            put("activeOutputRoute", settings.activeOutputRoute.name)
+            put("profilesByOutput", profilesObj)
+            put("customPresets", presetsArr)
+        }
+
+        prefs.edit().putString(KEY_SETTINGS_JSON, root.toString()).apply()
+    }
+
+    private fun serializeProfile(profile: EqProfileSettings): JSONObject {
+        val bandsArr = JSONArray()
+        for (i in 0 until EQ_BAND_COUNT) {
+            bandsArr.put(profile.userBandGainsDb.getOrElse(i) { 0f }.toDouble())
+        }
+        return JSONObject().apply {
+            put("boostModeId", profile.boostModeId)
+            put("deviceProfileId", profile.deviceProfileId)
+            put("preAmpDb", profile.preAmpDb.toDouble())
+            put("userBandGainsDb", bandsArr)
+            put("bassBoostStrength", profile.bassBoostStrength)
+            put("loudnessBoostMb", profile.loudnessBoostMb)
+            put("virtualizerStrength", profile.virtualizerStrength)
+            put("limiterEnabled", profile.limiterEnabled)
+            put("limiterThresholdDb", profile.limiterThresholdDb.toDouble())
+            put("channelBalance", profile.channelBalance.toDouble())
+        }
+    }
+
+    private fun parseProfile(obj: JSONObject): EqProfileSettings {
+        val bandsArr = obj.optJSONArray("userBandGainsDb")
+        val bands = List(EQ_BAND_COUNT) { idx ->
+            bandsArr?.optDouble(idx, 0.0)?.toFloat()?.coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB) ?: 0f
+        }
+        return EqProfileSettings(
+            boostModeId = obj.optString("boostModeId", "balanced"),
+            deviceProfileId = obj.optString("deviceProfileId", detectedDevice.matchedProfile.id),
+            preAmpDb = obj.optDouble("preAmpDb", 0.0).toFloat().coerceIn(-6f, 12f),
+            userBandGainsDb = bands,
+            bassBoostStrength = obj.optInt("bassBoostStrength", 0).coerceIn(0, 1000),
+            loudnessBoostMb = obj.optInt("loudnessBoostMb", 0).coerceIn(0, 1000),
+            virtualizerStrength = obj.optInt("virtualizerStrength", 0).coerceIn(0, 1000),
+            limiterEnabled = obj.optBoolean("limiterEnabled", true),
+            limiterThresholdDb = obj.optDouble("limiterThresholdDb", -1.0).toFloat().coerceIn(-6f, 0f),
+            channelBalance = obj.optDouble("channelBalance", 0.0).toFloat().coerceIn(-1f, 1f)
+        )
+    }
+
+    private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
+        if (raw.isNullOrBlank()) return fallback
+        return runCatching { enumValueOf<T>(raw) }.getOrDefault(fallback)
+    }
+
+    companion object {
+        private const val PREFS_NAME = "eq_booster_prefs"
+        private const val KEY_SETTINGS_JSON = "settings_json_v1"
+
+        @Volatile
+        private var instance: EqRepository? = null
+
+        fun getInstance(context: Context): EqRepository {
+            return instance ?: synchronized(this) {
+                instance ?: EqRepository(context).also { instance = it }
+            }
+        }
+    }
+}

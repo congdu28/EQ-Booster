@@ -1,0 +1,206 @@
+package com.congdu28.eqbooster.audio
+
+import com.congdu28.eqbooster.model.AppSettings
+import com.congdu28.eqbooster.model.BoostMode
+import com.congdu28.eqbooster.model.DeviceProfile
+import com.congdu28.eqbooster.model.EQ_BAND_COUNT
+import com.congdu28.eqbooster.model.EqCurveCalculator
+import com.congdu28.eqbooster.model.EqProfileSettings
+import com.congdu28.eqbooster.model.SessionMode
+
+data class SessionApplySnapshot(
+    val activeEngineLabel: String,
+    val attachedSessionsCount: Int,
+    val globalSessionAttached: Boolean,
+    val appliedBandsDb: List<Float>,
+    val effectivePreAmpDb: Float,
+    val statusMessage: String,
+    val lastError: String?
+)
+
+class AudioSessionManager {
+    private val engines = LinkedHashMap<Int, SessionAudioEngine>()
+    private val activeAppSessions = LinkedHashSet<Int>()
+
+    private var lastSettings: AppSettings = AppSettings()
+    private var lastProfile: EqProfileSettings = EqProfileSettings()
+    private var lastDeviceProfile: DeviceProfile? = null
+    private var lastBoostMode: BoostMode? = null
+    private var isBypassed: Boolean = false
+    private var lastErrorMessage: String? = null
+
+    @Synchronized
+    fun onSessionOpened(sessionId: Int): SessionApplySnapshot {
+        if (sessionId > 0) {
+            activeAppSessions.add(sessionId)
+            if (lastSettings.sessionMode != SessionMode.GLOBAL_MIX && !engines.containsKey(sessionId)) {
+                runCatching {
+                    engines[sessionId] = AudioEngineFactory.create(sessionId, lastSettings.engineMode)
+                }.onFailure { err ->
+                    lastErrorMessage = "Session $sessionId: ${err.message ?: err.javaClass.simpleName}"
+                }
+            }
+        }
+        return applyCurrentStateLocked()
+    }
+
+    @Synchronized
+    fun onSessionClosed(sessionId: Int): SessionApplySnapshot {
+        activeAppSessions.remove(sessionId)
+        engines.remove(sessionId)?.release()
+        return applyCurrentStateLocked()
+    }
+
+    @Synchronized
+    fun applyConfiguration(
+        settings: AppSettings,
+        profile: EqProfileSettings,
+        deviceProfile: DeviceProfile,
+        boostMode: BoostMode,
+        bypassed: Boolean
+    ): SessionApplySnapshot {
+        val engineModeChanged = settings.engineMode != lastSettings.engineMode
+        val sessionModeChanged = settings.sessionMode != lastSettings.sessionMode
+
+        lastSettings = settings
+        lastProfile = profile
+        lastDeviceProfile = deviceProfile
+        lastBoostMode = boostMode
+        isBypassed = bypassed
+
+        if (engineModeChanged || sessionModeChanged) {
+            rebuildEnginesLocked()
+        } else {
+            ensureRequiredSessionsLocked()
+        }
+
+        return applyCurrentStateLocked()
+    }
+
+    @Synchronized
+    fun setBypassed(bypassed: Boolean): SessionApplySnapshot {
+        isBypassed = bypassed
+        return applyCurrentStateLocked()
+    }
+
+    @Synchronized
+    fun releaseAll() {
+        engines.values.forEach { runCatching { it.release() } }
+        engines.clear()
+        activeAppSessions.clear()
+    }
+
+    private fun rebuildEnginesLocked() {
+        engines.values.forEach { runCatching { it.release() } }
+        engines.clear()
+        ensureRequiredSessionsLocked()
+    }
+
+    private fun ensureRequiredSessionsLocked() {
+        lastErrorMessage = null
+        val wantGlobal = lastSettings.sessionMode == SessionMode.GLOBAL_MIX ||
+            lastSettings.sessionMode == SessionMode.HYBRID
+        val wantAppSessions = lastSettings.sessionMode != SessionMode.GLOBAL_MIX
+
+        if (wantGlobal && !engines.containsKey(0)) {
+            runCatching {
+                engines[0] = AudioEngineFactory.create(0, lastSettings.engineMode)
+            }.onFailure { err ->
+                lastErrorMessage = "Global Mix (session 0) không khả dụng trên ROM này: ${err.message ?: err.javaClass.simpleName}"
+            }
+        } else if (!wantGlobal) {
+            engines.remove(0)?.release()
+        }
+
+        if (wantAppSessions) {
+            for (sid in activeAppSessions) {
+                if (!engines.containsKey(sid)) {
+                    runCatching {
+                        engines[sid] = AudioEngineFactory.create(sid, lastSettings.engineMode)
+                    }.onFailure { err ->
+                        lastErrorMessage = "Không thể gắn session $sid: ${err.message ?: err.javaClass.simpleName}"
+                    }
+                }
+            }
+        } else {
+            val toRemove = engines.keys.filter { it > 0 }
+            toRemove.forEach { sid -> engines.remove(sid)?.release() }
+        }
+    }
+
+    private fun applyCurrentStateLocked(): SessionApplySnapshot {
+        val deviceCurve = lastDeviceProfile?.correctionCurve ?: List(EQ_BAND_COUNT) { 0f }
+        val boostOffsets = lastBoostMode?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
+        val recommendedPreAmp = lastDeviceProfile?.recommendedPreAmpDb ?: 0f
+
+        val effectiveBands = EqCurveCalculator.computeEffectiveBands(
+            deviceCurve = deviceCurve,
+            boostOffsets = boostOffsets,
+            userBands = lastProfile.userBandGainsDb,
+            bassStrength = lastProfile.bassBoostStrength
+        )
+        val effectivePreAmp = EqCurveCalculator.computeEffectivePreAmpDb(
+            userPreAmpDb = lastProfile.preAmpDb,
+            loudnessMb = lastProfile.loudnessBoostMb,
+            deviceRecommendedPreAmp = recommendedPreAmp,
+            effectiveBands = effectiveBands,
+            limiterEnabled = lastProfile.limiterEnabled
+        )
+
+        val shouldEnable = lastSettings.isMasterEnabled && !isBypassed
+        var engineLabel = "Chưa gắn luồng âm"
+
+        val iterator = engines.entries.iterator()
+        while (iterator.hasNext()) {
+            val (sid, engine) = iterator.next()
+            val result = runCatching {
+                engine.apply(
+                    bandsDb = effectiveBands,
+                    effectivePreAmpDb = effectivePreAmp,
+                    bassStrength = lastProfile.bassBoostStrength,
+                    loudnessMb = lastProfile.loudnessBoostMb,
+                    virtualizerStrength = lastProfile.virtualizerStrength,
+                    limiterEnabled = lastProfile.limiterEnabled,
+                    limiterThresholdDb = lastProfile.limiterThresholdDb,
+                    channelBalance = lastProfile.channelBalance,
+                    enabled = shouldEnable
+                )
+                engineLabel = engine.engineName
+            }
+            if (result.isFailure) {
+                val err = result.exceptionOrNull()
+                lastErrorMessage = "Lỗi áp DSP (session $sid): ${err?.message ?: err?.javaClass?.simpleName}"
+                runCatching { engine.release() }
+                iterator.remove()
+            }
+        }
+
+        val globalAttached = engines.containsKey(0)
+        val appSessionCount = engines.keys.count { it > 0 }
+
+        val status = when {
+            isBypassed -> "Đang nghe âm gốc (A/B Compare)"
+            !lastSettings.isMasterEnabled -> "EQ đang tắt"
+            engines.isEmpty() && lastSettings.sessionMode == SessionMode.SESSION_ONLY ->
+                "Đang chờ app phát nhạc (Spotify, Zing, YouTube Music...)"
+            engines.isEmpty() ->
+                "Không khởi tạo được DSP trên phiên này (thử đổi chế độ trong Cài Đặt)"
+            globalAttached && appSessionCount > 0 ->
+                "Đang xử lý Toàn hệ thống + $appSessionCount app"
+            globalAttached ->
+                "Đang xử lý Toàn hệ thống (Global Mix)"
+            else ->
+                "Đang xử lý $appSessionCount app phát nhạc"
+        }
+
+        return SessionApplySnapshot(
+            activeEngineLabel = engineLabel,
+            attachedSessionsCount = appSessionCount,
+            globalSessionAttached = globalAttached,
+            appliedBandsDb = effectiveBands,
+            effectivePreAmpDb = effectivePreAmp,
+            statusMessage = status,
+            lastError = lastErrorMessage
+        )
+    }
+}

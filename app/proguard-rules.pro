@@ -1,0 +1,3 @@
+-keep class com.congdu28.eqbooster.audio.** { *; }
+-keep class com.congdu28.eqbooster.model.** { *; }
+-dontwarn android.media.audiofx.**

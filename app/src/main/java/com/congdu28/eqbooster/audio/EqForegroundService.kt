@@ -1,0 +1,309 @@
+package com.congdu28.eqbooster.audio
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.media.audiofx.AudioEffect
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.congdu28.eqbooster.MainActivity
+import com.congdu28.eqbooster.R
+import com.congdu28.eqbooster.data.DeviceProfileCatalog
+import com.congdu28.eqbooster.data.EqRepository
+import com.congdu28.eqbooster.model.BoostModesCatalog
+import com.congdu28.eqbooster.model.OutputRoute
+import com.congdu28.eqbooster.model.ServiceRuntimeState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+class EqForegroundService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var repository: EqRepository
+    private val sessionManager = AudioSessionManager()
+    private lateinit var outputMonitor: OutputRouteMonitor
+
+    private var currentRouteSnapshot = OutputRouteSnapshot(OutputRoute.SPEAKER, "Loa điện thoại")
+    private var isBypassed = false
+    private var receiverRegistered = false
+
+    private val audioSessionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent == null) return
+            val sessionId = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioEffect.ERROR)
+            if (sessionId <= 0) return
+
+            val snapshot = when (intent.action) {
+                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
+                    sessionManager.onSessionOpened(sessionId)
+                }
+                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> {
+                    sessionManager.onSessionClosed(sessionId)
+                }
+                else -> return
+            }
+            publishRuntimeState(snapshot)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        repository = EqRepository.getInstance(this)
+        createNotificationChannel()
+
+        outputMonitor = OutputRouteMonitor(this) { routeSnap ->
+            currentRouteSnapshot = routeSnap
+            if (repository.settings.value.activeOutputRoute != routeSnap.route) {
+                repository.setActiveOutputRoute(routeSnap.route)
+            } else {
+                applyRepositorySettings()
+            }
+        }
+        outputMonitor.start()
+
+        val filter = IntentFilter().apply {
+            addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+            addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+        }
+        ContextCompat.registerReceiver(
+            this,
+            audioSessionReceiver,
+            filter,
+            ContextCompat.RECEIVER_EXPORTED
+        )
+        receiverRegistered = true
+
+        serviceScope.launch {
+            repository.settings.collect {
+                applyRepositorySettings()
+            }
+        }
+
+        promoteToForeground()
+        applyRepositorySettings()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_TOGGLE_MASTER -> {
+                val next = !repository.settings.value.isMasterEnabled
+                repository.setMasterEnabled(next)
+            }
+            ACTION_BYPASS_ON -> {
+                isBypassed = true
+                publishRuntimeState(sessionManager.setBypassed(true))
+            }
+            ACTION_BYPASS_OFF -> {
+                isBypassed = false
+                publishRuntimeState(sessionManager.setBypassed(false))
+            }
+            ACTION_STOP_SERVICE -> {
+                repository.setMasterEnabled(false)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            else -> {
+                promoteToForeground()
+                applyRepositorySettings()
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        if (receiverRegistered) {
+            runCatching { unregisterReceiver(audioSessionReceiver) }
+            receiverRegistered = false
+        }
+        if (::outputMonitor.isInitialized) {
+            outputMonitor.stop()
+        }
+        sessionManager.releaseAll()
+        serviceScope.cancel()
+        _runtimeState.value = _runtimeState.value.copy(
+            isServiceRunning = false,
+            attachedSessionsCount = 0,
+            globalSessionAttached = false,
+            statusMessage = "Dịch vụ âm thanh đã dừng"
+        )
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun applyRepositorySettings() {
+        val settings = repository.settings.value
+        val profile = settings.currentProfile()
+        val deviceProfile = DeviceProfileCatalog.findById(
+            repository.deviceProfiles,
+            profile.deviceProfileId
+        )
+        val boostMode = BoostModesCatalog.findById(profile.boostModeId)
+
+        val snapshot = sessionManager.applyConfiguration(
+            settings = settings,
+            profile = profile,
+            deviceProfile = deviceProfile,
+            boostMode = boostMode,
+            bypassed = isBypassed
+        )
+        publishRuntimeState(snapshot)
+        updateNotification(
+            isMasterEnabled = settings.isMasterEnabled,
+            boostTitle = boostMode.title,
+            deviceModelTitle = deviceProfile.modelName
+        )
+    }
+
+    private fun publishRuntimeState(snapshot: SessionApplySnapshot) {
+        val settings = repository.settings.value
+        _runtimeState.value = ServiceRuntimeState(
+            isServiceRunning = true,
+            isMasterEnabled = settings.isMasterEnabled,
+            isBypassed = isBypassed,
+            activeEngineLabel = snapshot.activeEngineLabel,
+            attachedSessionsCount = snapshot.attachedSessionsCount,
+            globalSessionAttached = snapshot.globalSessionAttached,
+            activeOutputRoute = currentRouteSnapshot.route,
+            outputDeviceName = currentRouteSnapshot.deviceName,
+            appliedBandsDb = snapshot.appliedBandsDb,
+            effectivePreAmpDb = snapshot.effectivePreAmpDb,
+            statusMessage = snapshot.statusMessage,
+            lastError = snapshot.lastError
+        )
+    }
+
+    private fun promoteToForeground() {
+        val notification = buildNotification(
+            isMasterEnabled = repository.settings.value.isMasterEnabled,
+            boostTitle = BoostModesCatalog.findById(repository.settings.value.currentProfile().boostModeId).title,
+            deviceModelTitle = DeviceProfileCatalog.findById(
+                repository.deviceProfiles,
+                repository.settings.value.currentProfile().deviceProfileId
+            ).modelName
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotification(
+        isMasterEnabled: Boolean,
+        boostTitle: String,
+        deviceModelTitle: String
+    ) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(
+            NOTIFICATION_ID,
+            buildNotification(isMasterEnabled, boostTitle, deviceModelTitle)
+        )
+    }
+
+    private fun buildNotification(
+        isMasterEnabled: Boolean,
+        boostTitle: String,
+        deviceModelTitle: String
+    ): Notification {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val toggleIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, EqForegroundService::class.java).setAction(ACTION_TOGGLE_MASTER),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, EqForegroundService::class.java).setAction(ACTION_STOP_SERVICE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (isMasterEnabled) {
+            "EQ Booster đang bật • $boostTitle"
+        } else {
+            "EQ Booster đang tạm tắt"
+        }
+        val subtitle = "${currentRouteSnapshot.route.label}: ${currentRouteSnapshot.deviceName} • $deviceModelTitle"
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_eq)
+            .setContentTitle(title)
+            .setContentText(subtitle)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setSilent(true)
+            .addAction(0, if (isMasterEnabled) "Tắt EQ" else "Bật EQ", toggleIntent)
+            .addAction(0, "Dừng", stopIntent)
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = getString(R.string.notification_channel_desc)
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(channel)
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "eq_booster_service"
+        private const val NOTIFICATION_ID = 2026
+
+        const val ACTION_START_OR_UPDATE = "com.congdu28.eqbooster.ACTION_START_OR_UPDATE"
+        const val ACTION_TOGGLE_MASTER = "com.congdu28.eqbooster.ACTION_TOGGLE_MASTER"
+        const val ACTION_BYPASS_ON = "com.congdu28.eqbooster.ACTION_BYPASS_ON"
+        const val ACTION_BYPASS_OFF = "com.congdu28.eqbooster.ACTION_BYPASS_OFF"
+        const val ACTION_STOP_SERVICE = "com.congdu28.eqbooster.ACTION_STOP_SERVICE"
+
+        private val _runtimeState = MutableStateFlow(ServiceRuntimeState())
+        val runtimeState: StateFlow<ServiceRuntimeState> = _runtimeState.asStateFlow()
+
+        fun startOrUpdate(context: Context) {
+            val intent = Intent(context, EqForegroundService::class.java).setAction(ACTION_START_OR_UPDATE)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun setBypassed(context: Context, bypassed: Boolean) {
+            if (!_runtimeState.value.isServiceRunning) return
+            val action = if (bypassed) ACTION_BYPASS_ON else ACTION_BYPASS_OFF
+            val intent = Intent(context, EqForegroundService::class.java).setAction(action)
+            context.startService(intent)
+        }
+
+        fun stopService(context: Context) {
+            context.stopService(Intent(context, EqForegroundService::class.java))
+        }
+    }
+}
