@@ -193,6 +193,7 @@ fun DeviceProfilesScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     DeviceBrandIcon(
+                        profileId = profile.id,
                         brandId = profile.brandId,
                         speakerType = profile.speakerType,
                         selected = isSelected

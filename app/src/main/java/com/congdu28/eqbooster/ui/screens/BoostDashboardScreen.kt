@@ -1,9 +1,14 @@
 package com.congdu28.eqbooster.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -57,6 +62,7 @@ import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import com.congdu28.eqbooster.ui.components.AudioBrandIcon
+import com.congdu28.eqbooster.ui.components.AudioSpectrumBadge
 import com.congdu28.eqbooster.ui.components.BoostModeIcon
 import com.congdu28.eqbooster.ui.components.EqCurveCanvas
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
@@ -200,19 +206,26 @@ fun BoostDashboardScreen(
                 highlightBorderColor = if (settings.isMasterEnabled && !holdingCompare) c.accent.copy(alpha = 0.28f) else null
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    FlowRow(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IosStatusPill(
-                            label = "${runtimeState.activeOutputRoute.label} • ${runtimeState.outputDeviceName}",
-                            tint = c.accent
-                        )
-                        IosStatusPill(
-                            label = runtimeState.activeEngineLabel,
-                            tint = if (runtimeState.isServiceRunning) c.green else c.textSecondary
-                        )
+                        FlowRow(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IosStatusPill(
+                                label = "${runtimeState.activeOutputRoute.label} • ${runtimeState.outputDeviceName}",
+                                tint = c.accent
+                            )
+                            IosStatusPill(
+                                label = runtimeState.activeEngineLabel,
+                                tint = if (runtimeState.isServiceRunning) c.green else c.textSecondary
+                            )
+                        }
+                        AudioSpectrumBadge(isActive = settings.isMasterEnabled && !holdingCompare)
                     }
 
                     val dacRateKhz = hardwareInfo.outputCaps.maxSampleRateHz / 1000
@@ -365,12 +378,18 @@ fun BoostDashboardScreen(
                         }
                     }
 
-                    Text(
-                        text = "${activeBoostMode.title}: ${activeBoostMode.subtitle}",
-                        fontSize = 12.sp,
-                        color = c.textSecondary,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+                    AnimatedContent(
+                        targetState = activeBoostMode,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "boostSubtitleAnim"
+                    ) { mode ->
+                        Text(
+                            text = "${mode.title}: ${mode.subtitle}",
+                            fontSize = 12.sp,
+                            color = c.textSecondary,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -435,31 +454,37 @@ fun BoostDashboardScreen(
                         }
                     }
 
-                    Column(
-                        modifier = Modifier.padding(top = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "${activeBrandTuning.brandName} — ${activeBrandTuning.signatureTitle}",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (activeBrandTuning.id != "none") c.accent else c.textPrimary
-                        )
-                        Text(
-                            text = activeBrandTuning.description,
-                            fontSize = 12.sp,
-                            color = c.textSecondary
-                        )
-                        if (activeBrandTuning.id != "none") {
-                            IosHairlineDivider()
-                            IosThinSliderRow(
-                                label = "Độ đậm chất âm",
-                                valueText = "${(profile.audioBrandTuningIntensity * 100f).roundToInt()}%",
-                                value = profile.audioBrandTuningIntensity,
-                                valueRange = 0f..1f,
-                                onValueChange = onBrandTuningIntensityChange
+                    AnimatedContent(
+                        targetState = activeBrandTuning,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "brandAnim"
+                    ) { tuning ->
+                        Column(
+                            modifier = Modifier.padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "${tuning.brandName} — ${tuning.signatureTitle}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (tuning.id != "none") c.accent else c.textPrimary
+                            )
+                            Text(
+                                text = tuning.description,
+                                fontSize = 12.sp,
+                                color = c.textSecondary
                             )
                         }
+                    }
+                    if (activeBrandTuning.id != "none") {
+                        IosHairlineDivider()
+                        IosThinSliderRow(
+                            label = "Độ đậm chất âm",
+                            valueText = "${(profile.audioBrandTuningIntensity * 100f).roundToInt()}%",
+                            value = profile.audioBrandTuningIntensity,
+                            valueRange = 0f..1f,
+                            onValueChange = onBrandTuningIntensityChange
+                        )
                     }
                 }
             }
@@ -552,13 +577,21 @@ private fun AudioBrandTile(
     modifier: Modifier = Modifier
 ) {
     val c = EqTheme.colors
+    val tileBg by animateColorAsState(
+        targetValue = if (selected) c.accentSoft else c.canvasBackground,
+        label = "brandTileBg"
+    )
+    val tileBorder by animateColorAsState(
+        targetValue = if (selected) c.accent else c.separator,
+        label = "brandTileBorder"
+    )
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) c.accentSoft else c.canvasBackground)
+            .background(tileBg)
             .border(
                 width = if (selected) 1.dp else 0.75.dp,
-                color = if (selected) c.accent else c.separator,
+                color = tileBorder,
                 shape = RoundedCornerShape(16.dp)
             )
             .iosPressable(hapticOnClick = true, onClick = onClick)
@@ -608,13 +641,21 @@ private fun BoostModeTile(
     modifier: Modifier = Modifier
 ) {
     val c = EqTheme.colors
+    val tileBg by animateColorAsState(
+        targetValue = if (selected) c.accentSoft else c.canvasBackground,
+        label = "modeTileBg"
+    )
+    val tileBorder by animateColorAsState(
+        targetValue = if (selected) c.accent else c.separator,
+        label = "modeTileBorder"
+    )
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) c.accentSoft else c.canvasBackground)
+            .background(tileBg)
             .border(
                 width = if (selected) 1.dp else 0.75.dp,
-                color = if (selected) c.accent else c.separator,
+                color = tileBorder,
                 shape = RoundedCornerShape(16.dp)
             )
             .iosPressable(hapticOnClick = true, onClick = onClick)

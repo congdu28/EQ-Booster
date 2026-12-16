@@ -85,7 +85,8 @@ data class HardwareEffectDescriptor(
     val connectMode: String,
     val vendorTag: String,
     val isVendorHardware: Boolean,
-    val isPotentialConflict: Boolean
+    val isPotentialConflict: Boolean,
+    val isPlaybackEffect: Boolean = true
 )
 
 data class ChipsetDspProfile(
@@ -110,10 +111,16 @@ data class HardwareAudioInfo(
     val hardwareBoard: String,
     val outputSampleRateHz: Int,
     val framesPerBuffer: Int,
+    val audioLatencyMs: Float = 0f,
+    val isOffloadSupported: Boolean = false,
+    val isSpatialAudioAvailable: Boolean = false,
     val outputCaps: OutputHardwareCaps,
     val effects: List<HardwareEffectDescriptor>,
+    val playbackEffectsCount: Int = 0,
+    val micEffectsCount: Int = 0,
     val hasVendorHardwareDsp: Boolean,
     val detectedSystemSuites: List<String>,
+    val detectedAudioDriverSummary: String = "",
     val dspProfile: ChipsetDspProfile
 )
 

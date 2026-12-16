@@ -54,6 +54,8 @@ object DeviceDetector {
 
         for (profile in profiles) {
             if (profile.speakerType == SpeakerType.SIGNATURE || profile.speakerType == SpeakerType.HEADPHONE) continue
+            // Brand Isolation Gate: prevent cross-brand keyword false positives (e.g. Samsung SM-A346E matching OPPO "a3")
+            if (brandHint != null && profile.brandId != brandHint && profile.brandId != "universal") continue
 
             var score = 0
             if (brandHint != null && profile.brandId == brandHint) {
@@ -102,7 +104,8 @@ object DeviceDetector {
             haystack.contains("sony") || haystack.contains("xperia") -> "sony"
             haystack.contains("google") || haystack.contains("pixel") ||
                 haystack.contains("oneplus") || haystack.contains("asus") ||
-                haystack.contains("rog") -> "google_oneplus"
+                haystack.contains("rog") || haystack.contains("nothing") ||
+                haystack.contains("cmf") -> "google_oneplus"
             else -> null
         }
     }

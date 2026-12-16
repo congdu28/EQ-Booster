@@ -1,5 +1,13 @@
 package com.congdu28.eqbooster.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,12 +19,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -31,6 +43,57 @@ import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
 import com.congdu28.eqbooster.ui.theme.EqTheme
+
+@Composable
+fun AudioSpectrumBadge(
+    isActive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    val transition = rememberInfiniteTransition(label = "spectrum")
+    val bar0 by transition.animateFloat(
+        initialValue = 0.28f,
+        targetValue = 0.92f,
+        animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "b0"
+    )
+    val bar1 by transition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 0.32f,
+        animationSpec = infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "b1"
+    )
+    val bar2 by transition.animateFloat(
+        initialValue = 0.40f,
+        targetValue = 0.98f,
+        animationSpec = infiniteRepeatable(tween(370, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "b2"
+    )
+    val bar3 by transition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(470, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "b3"
+    )
+
+    val levels = if (isActive) floatArrayOf(bar0, bar1, bar2, bar3) else floatArrayOf(0.22f, 0.22f, 0.22f, 0.22f)
+    val tint = if (isActive) c.accent else c.textTertiary
+
+    Canvas(modifier = modifier.size(width = 22.dp, height = 18.dp)) {
+        val barW = size.width / 6.5f
+        val gap = (size.width - barW * 4f) / 3f
+        levels.forEachIndexed { idx, frac ->
+            val h = size.height * frac.coerceIn(0.15f, 1f)
+            val x = idx * (barW + gap)
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(x, size.height - h),
+                size = Size(barW, h),
+                cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+            )
+        }
+    }
+}
 
 @Composable
 fun EqCurveCanvas(
@@ -51,6 +114,15 @@ fun EqCurveCanvas(
         )
     } else {
         Brush.verticalGradient(listOf(c.textTertiary.copy(alpha = 0.08f), Color.Transparent))
+    }
+
+    val animatedBands = List(EQ_BAND_COUNT) { idx ->
+        val animated by animateFloatAsState(
+            targetValue = effectiveBandsDb.getOrElse(idx) { 0f },
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
+            label = "eqBand$idx"
+        )
+        animated
     }
 
     Column(
@@ -112,7 +184,7 @@ fun EqCurveCanvas(
 
                 val points = List(EQ_BAND_COUNT) { idx ->
                     val x = idx.toFloat() / (EQ_BAND_COUNT - 1) * w
-                    val y = dbToY(effectiveBandsDb.getOrElse(idx) { 0f }, h)
+                    val y = dbToY(animatedBands[idx], h)
                     Offset(x, y)
                 }
                 val curvePath = buildSmoothCurvePath(points)

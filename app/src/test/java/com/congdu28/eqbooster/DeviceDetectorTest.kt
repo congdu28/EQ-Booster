@@ -79,4 +79,28 @@ class DeviceDetectorTest {
         )
         assertEquals("universal_stereo", unknown.matchedProfile.id)
     }
+
+    @Test
+    fun brandIsolationGate_preventsCrossBrandFalseMatches() {
+        val profiles = loadCatalog()
+        // SM-A346E contains "a3" which is an OPPO A3 keyword, must still match Samsung A Series
+        val samsungA34 = DeviceDetector.detectBestProfile(
+            manufacturer = "samsung",
+            brand = "samsung",
+            model = "SM-A346E",
+            device = "a34x",
+            profiles = profiles
+        )
+        assertEquals("samsung_a_series", samsungA34.matchedProfile.id)
+
+        // Realme Neo model must stay within Realme brand instead of matching iQOO Neo
+        val realmeNeo = DeviceDetector.detectBestProfile(
+            manufacturer = "realme",
+            brand = "realme",
+            model = "RMX3370 Neo 3",
+            device = "RE54E4L1",
+            profiles = profiles
+        )
+        assertEquals("realme", realmeNeo.matchedProfile.brandId)
+    }
 }
