@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -169,7 +170,7 @@ fun SettingsScreen(
         item {
             IosGroupedCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
                 IosExpandableRow(
-                    title = "Giao diện (Theme)",
+                    title = "Giao diện",
                     summary = settings.themeMode.label,
                     leading = { SettingsCategoryIcon("theme") },
                     expanded = expandedKey == "theme",
@@ -185,8 +186,8 @@ fun SettingsScreen(
                 IosHairlineDivider()
 
                 IosExpandableRow(
-                    title = "Phím tắt thanh thông báo",
-                    summary = "Quick Settings",
+                    title = "Phím tắt nhanh",
+                    summary = "Thanh trạng thái",
                     leading = { SettingsCategoryIcon("qs_tile") },
                     expanded = expandedKey == "qs_tile",
                     onToggle = { toggleSection("qs_tile") }
@@ -309,8 +310,8 @@ fun SettingsScreen(
         item {
             IosGroupedCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
                 IosExpandableRow(
-                    title = "Chipset, Driver & DSP phần cứng",
-                    summary = hardwareInfo.socName,
+                    title = "Chipset & Driver",
+                    summary = hardwareInfo.dspProfile.vendor.shortBadge,
                     leading = { ChipsetVendorLogo(vendor = hardwareInfo.vendor) },
                     expanded = expandedKey == "hardware",
                     onToggle = { toggleSection("hardware") }
@@ -331,47 +332,30 @@ fun SettingsScreen(
                             )
                         }
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(c.canvasBackground)
-                                .border(0.75.dp, c.separator, RoundedCornerShape(14.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                        IosHairlineDivider()
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val latencyLabel = String.format(Locale.US, "%.1f ms", hardwareInfo.audioLatencyMs)
                             Text("Chip (SoC): ${hardwareInfo.socName}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                             Text("Driver âm thanh: ${hardwareInfo.detectedAudioDriverSummary}", fontSize = 12.sp, color = c.accent)
                             Text(
-                                text = "DAC Đầu ra: ${hardwareInfo.outputCaps.maxSampleRateHz} Hz • ${hardwareInfo.outputCaps.bitDepthLabel} • ${hardwareInfo.outputCaps.channelCount} kênh • Độ trễ $latencyLabel" +
+                                text = "DAC: ${hardwareInfo.outputCaps.maxSampleRateHz} Hz • ${hardwareInfo.outputCaps.bitDepthLabel} • ${hardwareInfo.outputCaps.channelCount} kênh • $latencyLabel" +
                                     if (hardwareInfo.outputCaps.isHiResCapable) " (Hi-Res)" else "",
                                 fontSize = 11.sp,
                                 style = tabular,
                                 color = if (hardwareInfo.outputCaps.isHiResCapable) c.green else c.textSecondary
                             )
                             Text(
-                                text = "Hardware Offload: ${if (hardwareInfo.isOffloadSupported) "Hỗ trợ" else "Không"} • Spatial Audio: ${if (hardwareInfo.isSpatialAudioAvailable) "Có" else "Không"}",
-                                fontSize = 11.sp,
-                                color = c.textSecondary
-                            )
-                            Text(
-                                text = "Module hệ thống: ${hardwareInfo.playbackEffectsCount} DSP phát nhạc • ${hardwareInfo.micEffectsCount} lọc Mic",
+                                text = "Offload: ${if (hardwareInfo.isOffloadSupported) "Hỗ trợ" else "Không"} • Spatial Audio: ${if (hardwareInfo.isSpatialAudioAvailable) "Có" else "Không"} • ${hardwareInfo.playbackEffectsCount} DSP phát nhạc",
                                 fontSize = 11.sp,
                                 style = tabular,
                                 color = c.textSecondary
                             )
                         }
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(c.warning.copy(alpha = 0.12f))
-                                .border(0.75.dp, c.warning.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        IosHairlineDivider()
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
                                     "Máy bạn đang bật sẵn: ${hardwareInfo.detectedSystemSuites.joinToString(", ")}"
@@ -387,23 +371,25 @@ fun SettingsScreen(
                                 fontSize = 11.sp,
                                 color = c.textSecondary
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 IosActionButton(
-                                    label = "Mở Bộ Hiệu Ứng Gốc",
+                                    label = "Mở EQ gốc",
                                     isPrimary = false,
                                     onClick = {
                                         val res = SystemAudioSettingsLauncher.openSystemAudioEffects(context)
                                         audioSettingsHint = res.guidanceMessage
-                                    }
+                                    },
+                                    modifier = Modifier.weight(1f)
                                 )
                                 if (settings.eqConflictTipDismissed) {
                                     IosActionButton(
-                                        label = "Hiện lại gợi ý ở Boost",
+                                        label = "Hiện gợi ý",
                                         isPrimary = false,
-                                        onClick = onResetConflictTip
+                                        onClick = onResetConflictTip,
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
@@ -417,32 +403,32 @@ fun SettingsScreen(
                             }
                         }
 
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             IosActionButton(
-                                label = if (showEffectsList) "Ẩn danh sách DSP" else "Xem DSP phần cứng (${hardwareInfo.effects.size})",
+                                label = if (showEffectsList) "Ẩn danh sách DSP" else "Xem DSP (${hardwareInfo.effects.size})",
                                 isPrimary = false,
-                                onClick = { showEffectsList = !showEffectsList }
+                                onClick = { showEffectsList = !showEffectsList },
+                                modifier = Modifier.weight(1f)
                             )
                             IosActionButton(
                                 label = "Quét lại",
                                 isPrimary = false,
-                                onClick = onRefreshHardware
+                                onClick = onRefreshHardware,
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
                         if (showEffectsList) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                hardwareInfo.effects.forEach { eff ->
+                            Column {
+                                hardwareInfo.effects.forEachIndexed { idx, eff ->
+                                    if (idx > 0) IosHairlineDivider()
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(c.canvasBackground)
-                                            .border(0.75.dp, c.separator, RoundedCornerShape(12.dp))
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            .padding(vertical = 8.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -479,7 +465,7 @@ fun SettingsScreen(
                     SessionMode.GLOBAL_MIX -> "Global Mix"
                 }
                 IosExpandableRow(
-                    title = "Chế độ bắt âm thanh mọi app",
+                    title = "Chế độ bắt âm thanh",
                     summary = sessionShort,
                     leading = { SettingsCategoryIcon("session") },
                     expanded = expandedKey == "session_mode",
@@ -522,7 +508,7 @@ fun SettingsScreen(
                     EngineMode.LEGACY -> "Legacy"
                 }
                 IosExpandableRow(
-                    title = "Bộ xử lý âm thanh (DSP Engine)",
+                    title = "Bộ xử lý DSP",
                     summary = engineShort,
                     leading = { SettingsCategoryIcon("engine") },
                     expanded = expandedKey == "engine_mode",
@@ -566,7 +552,7 @@ fun SettingsScreen(
             IosGroupedCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
                 val activeCount = listOf(settings.autoSwitchByOutput, settings.autoStartOnBoot).count { it }
                 IosExpandableRow(
-                    title = "Tự động hóa & Giữ chạy ngầm",
+                    title = "Tự động & Chạy ngầm",
                     summary = "$activeCount/2 bật",
                     leading = { SettingsCategoryIcon("automation") },
                     expanded = expandedKey == "automation",
@@ -672,7 +658,7 @@ fun SettingsScreen(
                 IosHairlineDivider()
 
                 IosExpandableRow(
-                    title = "Giới thiệu & Tính năng nổi bật",
+                    title = "Giới thiệu",
                     summary = "CD • v${BuildConfig.VERSION_NAME}",
                     leading = { SettingsCategoryIcon("about") },
                     expanded = expandedKey == "about",
@@ -680,12 +666,7 @@ fun SettingsScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(c.canvasBackground)
-                                .border(0.75.dp, c.separator, RoundedCornerShape(14.dp))
-                                .padding(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -698,20 +679,16 @@ fun SettingsScreen(
                                     color = c.textPrimary
                                 )
                                 Text(
-                                    text = "Phiên bản v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                    text = "Phiên bản v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Tác giả: CD",
                                     fontSize = 12.sp,
                                     color = c.accent,
                                     fontWeight = FontWeight.SemiBold,
                                     style = tabular
                                 )
-                                Text(
-                                    text = "Tác giả: CD",
-                                    fontSize = 12.sp,
-                                    color = c.textSecondary,
-                                    fontWeight = FontWeight.Medium
-                                )
                             }
                         }
+
+                        IosHairlineDivider()
 
                         Text(
                             text = "Tính năng nổi bật",
@@ -782,6 +759,7 @@ private fun IosExpandableRow(
                 fontWeight = FontWeight.SemiBold,
                 color = c.textPrimary,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -801,7 +779,7 @@ private fun IosExpandableRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(fontFeatureSettings = "tnum"),
-                modifier = Modifier.padding(end = 2.dp)
+                modifier = Modifier.widthIn(max = 128.dp).padding(end = 2.dp)
             )
             Text(
                 text = "›",

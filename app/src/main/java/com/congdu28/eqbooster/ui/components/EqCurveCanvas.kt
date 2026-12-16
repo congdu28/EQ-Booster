@@ -132,6 +132,7 @@ fun EqCurveCanvas(
     effectiveBandsDb: List<Float>,
     userBandsDb: List<Float>? = null,
     isActive: Boolean = true,
+    showFrame: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val c = EqTheme.colors
@@ -170,13 +171,19 @@ fun EqCurveCanvas(
 
     val scaleStyle = remember { TextStyle(fontFeatureSettings = "tnum") }
 
-    Column(
-        modifier = modifier
+    val frameModifier = if (showFrame) {
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(c.canvasBackground)
             .border(0.75.dp, c.separator, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    } else {
+        modifier.fillMaxWidth()
+    }
+
+    Column(
+        modifier = frameModifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
@@ -288,6 +295,7 @@ fun EqCurveCanvas(
 fun MiniCurvePreview(
     bandsDb: List<Float>,
     accentColor: Color = EqTheme.colors.accent,
+    showFrame: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val c = EqTheme.colors
@@ -300,13 +308,17 @@ fun MiniCurvePreview(
     val xs = remember(count) { FloatArray(count) }
     val ys = remember(count) { FloatArray(count) }
 
-    Canvas(
-        modifier = modifier
+    val canvasModifier = if (showFrame) {
+        modifier
             .clip(RoundedCornerShape(10.dp))
             .background(c.canvasBackground)
-            .border(0.75.dp, c.separator, RoundedCornerShape(10.dp))
+            .border(0.5.dp, c.separator, RoundedCornerShape(10.dp))
             .padding(horizontal = 6.dp, vertical = 6.dp)
-    ) {
+    } else {
+        modifier.padding(horizontal = 2.dp, vertical = 4.dp)
+    }
+
+    Canvas(modifier = canvasModifier) {
         val w = size.width
         val h = size.height
         val midY = h / 2f

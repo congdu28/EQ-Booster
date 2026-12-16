@@ -48,36 +48,28 @@ private data class BrandBadgeStyle(
 private fun BrandMedallionBox(
     style: BrandBadgeStyle,
     selected: Boolean,
+    restrainedUnselected: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable (fg: Color, subFg: Color) -> Unit
 ) {
     val c = EqTheme.colors
-    val shape = RoundedCornerShape(11.dp)
-    val outerModifier = if (selected) {
-        modifier
-            .width(58.dp)
-            .height(34.dp)
-            .clip(shape)
-            .border(1.5.dp, c.accent, shape)
-            .padding(2.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(style.background)
-            .padding(horizontal = 5.dp, vertical = 3.dp)
-    } else {
-        modifier
-            .width(58.dp)
-            .height(34.dp)
-            .clip(shape)
-            .background(style.background)
-            .border(0.75.dp, style.border, shape)
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-    }
+    val shape = RoundedCornerShape(10.dp)
+    val bg = if (selected) c.accent else if (restrainedUnselected) c.surfaceElevated else style.background
+    val fg = if (selected) Color.White else if (restrainedUnselected) c.textPrimary.copy(alpha = 0.90f) else style.foreground
+    val subFg = if (selected) Color.White.copy(alpha = 0.85f) else if (restrainedUnselected) c.accent else style.accent
+    val borderColor = if (selected) c.accent else if (restrainedUnselected) c.separator else style.border
 
     Box(
-        modifier = outerModifier,
+        modifier = modifier
+            .width(50.dp)
+            .height(30.dp)
+            .clip(shape)
+            .background(bg)
+            .border(0.5.dp, borderColor, shape)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        content(style.foreground, style.accent)
+        content(fg, subFg)
     }
 }
 
@@ -401,8 +393,10 @@ fun ChipsetVendorLogo(
 fun BoostModeIcon(
     modeId: String,
     selected: Boolean,
+    restrainedUnselected: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val c = EqTheme.colors
     val categoryColor = when (modeId) {
         "balanced" -> Color(0xFF14B8A6)
         "safe_loud" -> Color(0xFF0A84FF)
@@ -416,17 +410,33 @@ fun BoostModeIcon(
         else -> Color(0xFF06B6D4)
     }
 
-    val bg = if (selected) categoryColor else categoryColor.copy(alpha = 0.17f)
-    val fg = if (selected) Color.White else categoryColor
-    val subFg = if (selected) Color.White.copy(alpha = 0.85f) else categoryColor.copy(alpha = 0.75f)
-    val border = if (selected) categoryColor else categoryColor.copy(alpha = 0.35f)
+    val bg = when {
+        selected -> c.accent
+        restrainedUnselected -> c.surfaceElevated
+        else -> categoryColor.copy(alpha = 0.17f)
+    }
+    val fg = when {
+        selected -> Color.White
+        restrainedUnselected -> c.textPrimary.copy(alpha = 0.88f)
+        else -> categoryColor
+    }
+    val subFg = when {
+        selected -> Color.White.copy(alpha = 0.82f)
+        restrainedUnselected -> c.textSecondary
+        else -> categoryColor.copy(alpha = 0.75f)
+    }
+    val border = when {
+        selected -> c.accent
+        restrainedUnselected -> c.separator
+        else -> categoryColor.copy(alpha = 0.35f)
+    }
 
     Box(
         modifier = modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .border(0.75.dp, border, RoundedCornerShape(11.dp)),
+            .border(0.5.dp, border, RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize().padding(7.dp)) {

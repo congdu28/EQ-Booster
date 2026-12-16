@@ -183,6 +183,7 @@ fun IosLargeHeader(
 fun IosSectionHeader(
     title: String,
     trailingText: String? = null,
+    onTrailingClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val c = EqTheme.colors
@@ -204,15 +205,23 @@ fun IosSectionHeader(
             modifier = Modifier.weight(1f)
         )
         if (!trailingText.isNullOrBlank()) {
+            val textMod = if (onTrailingClick != null) {
+                Modifier
+                    .clip(CircleShape)
+                    .iosPressable(hapticOnClick = true, onClick = onTrailingClick)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            } else {
+                Modifier.padding(start = 8.dp)
+            }
             Text(
                 text = trailingText,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = c.accent,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
                 style = TextStyle(fontFeatureSettings = "tnum"),
-                modifier = Modifier.padding(start = 8.dp)
+                modifier = textMod
             )
         }
     }
@@ -232,7 +241,7 @@ fun IosGroupedCard(
         shape = RoundedCornerShape(22.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(
-            width = if (highlightBorderColor != null) 1.dp else 0.75.dp,
+            width = if (highlightBorderColor != null) 0.75.dp else 0.5.dp,
             color = highlightBorderColor ?: c.separator
         )
     ) {
@@ -434,6 +443,183 @@ fun IosThinSlider(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun IosControlCenterSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentValue by rememberUpdatedState(value)
+
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val zeroIncluded = 0f > valueRange.start && 0f < valueRange.endInclusive
+    val zeroFraction = ((0f - valueRange.start) / span).coerceIn(0f, 1f)
+    val tabular = remember { TextStyle(fontFeatureSettings = "tnum") }
+
+    val fillAlpha by animateFloatAsState(
+        targetValue = when {
+            isDragging -> if (c.isDark) 0.36f else 0.26f
+            else -> if (c.isDark) 0.24f else 0.16f
+        },
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "ccFillAlpha"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(c.surfaceElevated)
+            .border(0.5.dp, c.separator, RoundedCornerShape(14.dp))
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(valueRange) {
+                detectTapGestures { offset ->
+                    val usable = widthPx.coerceAtLeast(1f)
+                    val nextFrac = (offset.x / usable).coerceIn(0f, 1f)
+                    val nextVal = valueRange.start + nextFrac * span
+                    if (zeroIncluded && ((currentValue < 0f && nextVal >= 0f) || (currentValue > 0f && nextVal <= 0f))) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    currentOnValueChange(nextVal)
+                }
+            }
+            .pointerInput(valueRange) {
+                detectHorizontalDragGestures(
+                    onDragStart = { startOffset ->
+                        isDragging = true
+                        val usable = widthPx.coerceAtLeast(1f)
+                        dragFraction = (startOffset.x / usable).coerceIn(0f, 1f)
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val usable = widthPx.coerceAtLeast(1f)
+                        val prevVal = valueRange.start + dragFraction * span
+                        dragFraction = (dragFraction + dragAmount / usable).coerceIn(0f, 1f)
+                        val nextVal = valueRange.start + dragFraction * span
+
+                        if (zeroIncluded && ((prevVal < 0f && nextVal >= 0f) || (prevVal > 0f && nextVal <= 0f))) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (!zeroIncluded && prevVal > valueRange.start && nextVal <= valueRange.start) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        currentOnValueChange(nextVal)
+                    }
+                )
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(44.dp)) {
+            val w = size.width
+            val h = size.height
+            val startX = if (zeroIncluded) w * zeroFraction else 0f
+            val thumbX = (w * fraction).coerceIn(0f, w)
+            val left = minOf(startX, thumbX)
+            val fillW = (maxOf(startX, thumbX) - left).coerceAtLeast(0f)
+
+            if (fillW > 0.5f) {
+                drawRect(
+                    color = c.accent.copy(alpha = fillAlpha),
+                    topLeft = Offset(left, 0f),
+                    size = Size(fillW, h)
+                )
+            }
+
+            if (zeroIncluded) {
+                drawLine(
+                    color = c.textTertiary.copy(alpha = 0.5f),
+                    start = Offset(startX, h * 0.25f),
+                    end = Offset(startX, h * 0.75f),
+                    strokeWidth = 1.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Crisp pill handle bar at fill edge
+            val capW = 3.dp.toPx()
+            val capH = h * 0.50f
+            val capX = (thumbX - capW / 2f).coerceIn(3.dp.toPx(), (w - capW - 3.dp.toPx()).coerceAtLeast(3.dp.toPx()))
+            drawRoundRect(
+                color = if (fraction > 0.01f || zeroIncluded) c.accent else c.textTertiary.copy(alpha = 0.5f),
+                topLeft = Offset(capX, (h - capH) / 2f),
+                size = Size(capW, capH),
+                cornerRadius = CornerRadius(capW / 2f, capW / 2f)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 10.dp)
+            )
+            Text(
+                text = valueText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.accent,
+                softWrap = false,
+                style = tabular
+            )
+        }
+    }
+}
+
+@Composable
+fun LockGlyphIcon(
+    locked: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(14.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+        // Lock body
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.16f, h * 0.44f),
+            size = Size(w * 0.68f, h * 0.48f),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+            style = stroke
+        )
+        // Shackle
+        val shackleLeft = if (locked) w * 0.28f else w * 0.46f
+        drawArc(
+            color = tint,
+            startAngle = 180f,
+            sweepAngle = if (locked) 180f else 155f,
+            useCenter = false,
+            topLeft = Offset(shackleLeft, h * 0.12f),
+            size = Size(w * 0.44f, h * 0.48f),
+            style = stroke
+        )
     }
 }
 

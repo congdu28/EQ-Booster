@@ -48,6 +48,7 @@ import com.congdu28.eqbooster.model.DeviceProfile
 import com.congdu28.eqbooster.ui.components.DeviceBrandIcon
 import com.congdu28.eqbooster.ui.components.IosActionButton
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
+import com.congdu28.eqbooster.ui.components.IosHairlineDivider
 import com.congdu28.eqbooster.ui.components.IosLargeHeader
 import com.congdu28.eqbooster.ui.components.IosPillChip
 import com.congdu28.eqbooster.ui.components.IosSectionHeader
@@ -203,96 +204,87 @@ fun DeviceProfilesScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = if (isSelected) c.accentSoft else c.surface
                 ),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 border = BorderStroke(
-                    width = if (isSelected) 1.dp else 0.75.dp,
+                    width = if (isSelected) 0.75.dp else 0.5.dp,
                     color = if (isSelected) c.accent else c.separator
                 )
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    DeviceBrandIcon(
-                        profileId = profile.id,
-                        brandId = profile.brandId,
-                        speakerType = profile.speakerType,
-                        selected = isSelected
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        DeviceBrandIcon(
+                            profileId = profile.id,
+                            brandId = profile.brandId,
+                            speakerType = profile.speakerType,
+                            selected = isSelected
+                        )
 
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = profile.modelName,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) c.accent else c.textPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${profile.brandName} • ${profile.speakerType.label}",
+                                fontSize = 12.sp,
+                                color = c.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = profile.brandName,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.accent
-                            )
-                            Box(
+                            MiniCurvePreview(
+                                bandsDb = profile.correctionCurve,
+                                accentColor = if (isSelected) c.accent else c.textSecondary,
+                                showFrame = false,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(c.surfaceElevated)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = profile.speakerType.label,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = c.textSecondary
-                                )
+                                    .width(68.dp)
+                                    .height(34.dp)
+                            )
+                            if (isSelected) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = c.accent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "Đang dùng",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.accent
+                                    )
+                                }
                             }
                         }
-
-                        Text(
-                            text = profile.modelName,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = profile.description,
-                            fontSize = 11.sp,
-                            color = c.textSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
 
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MiniCurvePreview(
-                            bandsDb = profile.correctionCurve,
-                            accentColor = if (isSelected) c.accent else c.textSecondary,
-                            modifier = Modifier
-                                .width(68.dp)
-                                .height(38.dp)
+                    if (isSelected) {
+                        IosHairlineDivider()
+                        Text(
+                            text = profile.description,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = c.textSecondary
                         )
-                        if (isSelected) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = c.accent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "Đang dùng",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = c.accent
-                                )
-                            }
-                        }
                     }
                 }
             }

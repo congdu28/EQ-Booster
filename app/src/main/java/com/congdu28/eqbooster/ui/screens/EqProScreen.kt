@@ -1,8 +1,11 @@
 package com.congdu28.eqbooster.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -84,6 +89,7 @@ import com.congdu28.eqbooster.ui.components.IosLargeHeader
 import com.congdu28.eqbooster.ui.components.IosSectionHeader
 import com.congdu28.eqbooster.ui.components.IosThinSlider
 import com.congdu28.eqbooster.ui.components.IosToggleSwitch
+import com.congdu28.eqbooster.ui.components.LockGlyphIcon
 import com.congdu28.eqbooster.ui.components.iosPressable
 import com.congdu28.eqbooster.ui.theme.EqTheme
 import kotlin.math.abs
@@ -155,14 +161,14 @@ fun EqProScreen(
             .fillMaxSize()
             .background(c.background),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "eqpro_header") {
             IosLargeHeader(
                 title = "EQ Pro",
                 subtitle = when {
-                    !settings.isMasterEnabled -> "EQ tổng đang tạm tắt • Bật công tắc bên phải để áp dụng"
-                    !profile.manualEqEnabled -> "Thanh kéo 10-Band đang tạm tắt • Giữ nguyên cấu hình gốc"
+                    !settings.isMasterEnabled -> "EQ tổng đang tạm tắt"
+                    !profile.manualEqEnabled -> "Thanh kéo 10-Band đang tạm tắt"
                     activeBrandTuning.id != "none" -> "Cộng hưởng ${activeBrandTuning.brandName} (${(profile.audioBrandTuningIntensity * 100f).roundToInt()}%)"
                     else -> "Tinh chỉnh 10 dải tần chuyên sâu"
                 },
@@ -175,12 +181,13 @@ fun EqProScreen(
             )
         }
 
+        // Single-Layer 10-Band Card: Graph sits directly above the 10 faders
         item(key = "eqpro_main_card") {
             IosGroupedCard(
-                highlightBorderColor = if (settings.isMasterEnabled && profile.manualEqEnabled) c.accent.copy(alpha = 0.28f) else null
+                highlightBorderColor = if (settings.isMasterEnabled && profile.manualEqEnabled) c.accent.copy(alpha = 0.25f) else null,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Explicit EQ Pro Effect Toggle Row
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -197,7 +204,7 @@ fun EqProScreen(
                                 text = if (profile.manualEqEnabled) {
                                     "Đang bật • Cộng thêm vào cấu hình loa"
                                 } else {
-                                    "Đang tạm tắt • Giữ giá trị thanh kéo để so sánh"
+                                    "Đang tạm tắt • Giữ vị trí thanh kéo"
                                 },
                                 fontSize = 12.sp,
                                 color = c.textSecondary
@@ -209,85 +216,74 @@ fun EqProScreen(
                                 onManualEqToggle(next)
                                 if (!next) isEditingBands = false
                                 undoBandsSnapshot = null
-                                feedbackMessage = if (next) {
-                                    "Đã bật hiệu ứng EQ Pro 10-Band"
-                                } else {
-                                    "Đã tạm tắt 10-Band (vẫn giữ vị trí thanh kéo)"
-                                }
+                                feedbackMessage = null
                             }
                         )
                     }
 
                     IosHairlineDivider()
 
+                    // Direct floating graph (zero nested frame)
                     EqCurveCanvas(
                         effectiveBandsDb = effectiveBands,
                         userBandsDb = if (profile.manualEqEnabled) profile.userBandGainsDb else null,
-                        isActive = settings.isMasterEnabled && profile.manualEqEnabled
+                        isActive = settings.isMasterEnabled && profile.manualEqEnabled,
+                        showFrame = false
                     )
 
-                    // Clear Graph Legend
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Canvas(modifier = Modifier.width(18.dp).height(4.dp)) {
-                                drawLine(
-                                    color = if (settings.isMasterEnabled) c.accent else c.textTertiary,
-                                    start = Offset(0f, size.height / 2f),
-                                    end = Offset(size.width, size.height / 2f),
-                                    strokeWidth = 2.5.dp.toPx(),
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                            Text("Đường âm thực tế", fontSize = 11.sp, color = c.textSecondary)
-                        }
-                        if (profile.manualEqEnabled) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Canvas(modifier = Modifier.width(18.dp).height(4.dp)) {
-                                    drawLine(
-                                        color = c.textSecondary,
-                                        start = Offset(0f, size.height / 2f),
-                                        end = Offset(size.width, size.height / 2f),
-                                        strokeWidth = 1.6.dp.toPx(),
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f))
-                                    )
-                                }
-                                Text("Tay kéo 10-Band", fontSize = 11.sp, color = c.textSecondary)
-                            }
-                        }
-                    }
-
+                    // Graph Legend + Compact Toolbar with Inline Lock Toggle Pill
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        IosActionButton(
-                            label = "Đặt 10 dải về 0",
-                            isPrimary = false,
+                        // Inline Lock / Edit Toggle Pill
+                        val lockTint = if (canEditBands) Color.White else c.textPrimary
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (canEditBands) c.accent else c.surfaceElevated)
+                                .border(
+                                    0.5.dp,
+                                    if (canEditBands) c.accent else c.separator,
+                                    CircleShape
+                                )
+                                .iosPressable(enabled = profile.manualEqEnabled, hapticOnClick = true) {
+                                    isEditingBands = !isEditingBands
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            LockGlyphIcon(locked = !canEditBands, tint = lockTint)
+                            Text(
+                                text = if (canEditBands) "Đang mở" else "Khóa",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = lockTint,
+                                softWrap = false
+                            )
+                        }
+
+                        CompactToolButton(
+                            label = "Về 0",
                             enabled = canEditBands && hasAnyBandAdjustment,
+                            isPrimary = false,
                             onClick = {
-                                val prev = profile.userBandGainsDb.toList()
-                                undoBandsSnapshot = prev
+                                undoBandsSnapshot = profile.userBandGainsDb.toList()
                                 onResetFlat()
                                 feedbackMessage = "Đã đặt 10 dải về 0 dB"
                             }
                         )
-                        IosActionButton(
-                            label = "Lưu Preset",
+                        CompactToolButton(
+                            label = "Lưu",
+                            enabled = true,
                             isPrimary = false,
                             onClick = { showSaveDialog = true }
                         )
-                        IosActionButton(
+                        CompactToolButton(
                             label = "Chia sẻ",
+                            enabled = true,
                             isPrimary = true,
                             onClick = { showShareDialog = true }
                         )
@@ -297,9 +293,7 @@ fun EqProScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(c.surfaceElevated)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -321,7 +315,7 @@ fun EqProScreen(
                                         .iosPressable(hapticOnClick = true) {
                                             onRestoreBands(snapshot)
                                             undoBandsSnapshot = null
-                                            feedbackMessage = "Đã khôi phục lại 10 dải trước đó"
+                                            feedbackMessage = "Đã khôi phục 10 dải trước đó"
                                         }
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
@@ -329,67 +323,10 @@ fun EqProScreen(
                         }
                     }
 
-                    // Edit-Lock Control Row to prevent accidental slider dragging while scrolling
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (canEditBands) c.accentSoft else c.canvasBackground)
-                            .border(
-                                width = 0.75.dp,
-                                color = if (canEditBands) c.accent.copy(alpha = 0.45f) else c.separator,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                            Text(
-                                text = when {
-                                    !profile.manualEqEnabled -> "EQ Pro 10-Band đang tạm tắt"
-                                    canEditBands -> "Đang mở tùy chỉnh 10 thanh kéo"
-                                    else -> "Đang khóa thanh kéo (chống kéo nhầm)"
-                                },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = when {
-                                    !profile.manualEqEnabled -> c.textSecondary
-                                    canEditBands -> c.accent
-                                    else -> c.textPrimary
-                                }
-                            )
-                            Text(
-                                text = when {
-                                    !profile.manualEqEnabled -> "Bật công tắc EQ Pro ở trên rồi bấm \"Tùy chỉnh\" để chỉnh"
-                                    canEditBands -> "Kéo dọc để chỉnh • Chạm số dB phía trên để đưa dải đó về 0"
-                                    else -> "Bấm nút \"Tùy chỉnh\" bên phải mỗi khi muốn kéo 10 dải tần"
-                                },
-                                fontSize = 11.sp,
-                                color = c.textSecondary
-                            )
-                        }
-                        if (profile.manualEqEnabled) {
-                            IosActionButton(
-                                label = if (isEditingBands) "Khóa lại" else "Tùy chỉnh",
-                                isPrimary = !isEditingBands,
-                                onClick = { isEditingBands = !isEditingBands }
-                            )
-                        }
-                    }
+                    IosHairlineDivider()
 
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(c.canvasBackground)
-                            .border(
-                                width = if (canEditBands) 1.dp else 0.75.dp,
-                                color = if (canEditBands) c.accent.copy(alpha = 0.45f) else c.separator,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .padding(horizontal = 4.dp, vertical = 10.dp)
-                    ) {
+                    // Unboxed 10-Band Fader Strip directly below graph
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
                         val fitsAll = maxWidth >= 304.dp
                         if (fitsAll) {
                             val itemW = maxWidth / EQ_BAND_COUNT
@@ -436,23 +373,75 @@ fun EqProScreen(
                             }
                         }
                     }
+
+                    // Concise inline legend + edit hint below faders
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Canvas(modifier = Modifier.width(14.dp).height(4.dp)) {
+                                    drawLine(
+                                        color = if (settings.isMasterEnabled) c.accent else c.textTertiary,
+                                        start = Offset(0f, size.height / 2f),
+                                        end = Offset(size.width, size.height / 2f),
+                                        strokeWidth = 2.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                                Text("Tổng hợp", fontSize = 10.sp, color = c.textSecondary)
+                            }
+                            if (profile.manualEqEnabled) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Canvas(modifier = Modifier.width(14.dp).height(4.dp)) {
+                                        drawLine(
+                                            color = c.textSecondary,
+                                            start = Offset(0f, size.height / 2f),
+                                            end = Offset(size.width, size.height / 2f),
+                                            strokeWidth = 1.5.dp.toPx(),
+                                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f))
+                                        )
+                                    }
+                                    Text("10-Band", fontSize = 10.sp, color = c.textSecondary)
+                                }
+                            }
+                        }
+                        Text(
+                            text = if (canEditBands) "Chạm số dB để đặt về 0" else "Chạm \"Khóa\" để mở chỉnh",
+                            fontSize = 10.sp,
+                            color = if (canEditBands) c.accent else c.textTertiary
+                        )
+                    }
                 }
             }
         }
 
-        // L/R Balance Card
-        item {
-            val balPct = (profile.channelBalance * 100f).roundToInt()
-            val balSummary = when {
-                balPct < -2 -> "L ${-balPct}%"
-                balPct > 2 -> "R $balPct%"
-                else -> "Cân giữa"
-            }
-            IosSectionHeader("Cân Bằng Âm Thanh", trailingText = balSummary)
+        // L/R Balance Card (Single "Cân giữa" button inside card, auto-hidden at 0%)
+        item(key = "eqpro_balance_header") {
+            IosSectionHeader("Cân bằng âm thanh")
         }
 
-        item {
-            IosGroupedCard {
+        item(key = "eqpro_balance_card") {
+            val balPct = (profile.channelBalance * 100f).roundToInt()
+            val isOffCenter = abs(balPct) > 1
+            val balText = when {
+                balPct < -1 -> "Trái ${-balPct}%"
+                balPct > 1 -> "Phải $balPct%"
+                else -> "Cân bằng 0%"
+            }
+
+            IosGroupedCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -468,40 +457,33 @@ fun EqProScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val balPct = (profile.channelBalance * 100f).roundToInt()
-                            val balText = when {
-                                balPct < -2 -> "Đang lệch Trái ${-balPct}%"
-                                balPct > 2 -> "Đang lệch Phải $balPct%"
-                                else -> "Đang cân bằng giữa (0%)"
-                            }
                             Text(
                                 text = balText,
                                 fontSize = 12.sp,
-                                color = c.textSecondary,
+                                color = if (isOffCenter) c.accent else c.textSecondary,
                                 style = tabular
                             )
                         }
-                        val isOffCenter = abs(profile.channelBalance) > 0.02f
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (isOffCenter) c.accentSoft else c.surfaceElevated)
-                                .border(
-                                    0.75.dp,
-                                    if (isOffCenter) c.accent.copy(alpha = 0.5f) else c.separator,
-                                    CircleShape
-                                )
-                                .iosPressable(enabled = isOffCenter, hapticOnClick = true) {
-                                    onBalanceChange(0f)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        AnimatedVisibility(
+                            visible = isOffCenter,
+                            enter = fadeIn(),
+                            exit = fadeOut()
                         ) {
-                            Text(
-                                text = "Cân giữa",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isOffCenter) c.accent else c.textTertiary
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(c.accentSoft)
+                                    .border(0.5.dp, c.accent.copy(alpha = 0.45f), CircleShape)
+                                    .iosPressable(hapticOnClick = true) { onBalanceChange(0f) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Cân giữa",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.accent
+                                )
+                            }
                         }
                     }
                     IosThinSlider(
@@ -514,18 +496,18 @@ fun EqProScreen(
         }
 
         // Saved Custom Presets
-        item {
+        item(key = "eqpro_presets_header") {
             IosSectionHeader(
-                title = "Preset Đã Lưu",
-                trailingText = "${settings.customPresets.size} preset"
+                title = "Preset đã lưu",
+                trailingText = "${settings.customPresets.size}"
             )
         }
 
         if (settings.customPresets.isEmpty()) {
-            item {
-                IosGroupedCard {
+            item(key = "eqpro_presets_empty") {
+                IosGroupedCard(contentPadding = PaddingValues(18.dp)) {
                     Text(
-                        text = "Chưa có preset cá nhân. Kéo 10 thanh EQ theo ý thích rồi bấm \"Lưu Preset\" hoặc nhập mã EQB1 từ bạn bè.",
+                        text = "Chưa có preset cá nhân. Mở khóa 10 thanh EQ để chỉnh rồi bấm \"Lưu\" hoặc nhập mã EQB1 từ bạn bè.",
                         fontSize = 13.sp,
                         color = c.textSecondary
                     )
@@ -539,7 +521,7 @@ fun EqProScreen(
                         undoBandsSnapshot = null
                         feedbackMessage = "Đã áp dụng preset \"${preset.name}\""
                     },
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -701,6 +683,38 @@ fun EqProScreen(
 }
 
 @Composable
+private fun CompactToolButton(
+    label: String,
+    enabled: Boolean,
+    isPrimary: Boolean,
+    onClick: () -> Unit
+) {
+    val c = EqTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (isPrimary) c.accent else c.surfaceElevated)
+            .border(
+                0.5.dp,
+                if (isPrimary) c.accent else c.separator,
+                CircleShape
+            )
+            .iosPressable(enabled = enabled, hapticOnClick = true, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isPrimary) c.onAccent else c.textPrimary,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
 private fun VerticalEqBandFader(
     bandIndex: Int,
     freqLabel: String,
@@ -726,10 +740,10 @@ private fun VerticalEqBandFader(
         }
     }
 
-    val thumbScale by animateFloatAsState(
-        targetValue = if (isDragging && canEdit) 1.16f else 1f,
+    val capScale by animateFloatAsState(
+        targetValue = if (isDragging && canEdit) 1.12f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "faderThumbScale"
+        label = "faderCapScale"
     )
 
     Column(
@@ -773,7 +787,7 @@ private fun VerticalEqBandFader(
                     onDragCancel = { isDragging = false },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
-                        val padPx = 11.dp.toPx()
+                        val padPx = 10.dp.toPx()
                         val usable = (trackHeightPx - padPx * 2f).coerceAtLeast(1f)
                         val span = MAX_BAND_GAIN_DB - MIN_BAND_GAIN_DB
                         val prevSnapped = (dragGain * 2f).roundToInt() / 2f
@@ -795,24 +809,24 @@ private fun VerticalEqBandFader(
 
         Box(
             modifier = Modifier
-                .width(34.dp)
+                .width(32.dp)
                 .height(180.dp)
                 .onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                 .then(dragModifier),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val pad = 11.dp.toPx()
+                val pad = 10.dp.toPx()
                 val cx = size.width / 2f
                 val topY = pad
                 val bottomY = (size.height - pad).coerceAtLeast(topY + 1f)
                 val usableH = bottomY - topY
                 val midY = topY + usableH * 0.5f
-                val trackStroke = 4.dp.toPx()
+                val trackStroke = 3.5.dp.toPx()
 
                 // Inactive thin track
                 drawLine(
-                    color = if (c.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
+                    color = if (c.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.12f),
                     start = Offset(cx, topY),
                     end = Offset(cx, bottomY),
                     strokeWidth = trackStroke,
@@ -821,7 +835,7 @@ private fun VerticalEqBandFader(
 
                 // Center 0dB tick
                 drawLine(
-                    color = c.textTertiary.copy(alpha = 0.6f),
+                    color = c.textTertiary.copy(alpha = 0.55f),
                     start = Offset(cx - 5.dp.toPx(), midY),
                     end = Offset(cx + 5.dp.toPx(), midY),
                     strokeWidth = 1.dp.toPx(),
@@ -834,10 +848,10 @@ private fun VerticalEqBandFader(
                 // Active glow from 0dB center line
                 if (isEffectEnabled && abs(thumbY - midY) > 1f) {
                     drawLine(
-                        color = c.accent.copy(alpha = 0.28f),
+                        color = c.accent.copy(alpha = 0.26f),
                         start = Offset(cx, midY),
                         end = Offset(cx, thumbY),
-                        strokeWidth = 9.dp.toPx(),
+                        strokeWidth = 8.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                     drawLine(
@@ -849,26 +863,39 @@ private fun VerticalEqBandFader(
                     )
                 }
 
-                // Pure white circular thumb
-                val r = 9.5.dp.toPx() * thumbScale
-                drawCircle(
+                // Sleek Apple Logic Pro horizontal fader cap (16dp x 8dp)
+                val capW = 16.dp.toPx() * capScale
+                val capH = 8.dp.toPx() * capScale
+                val capRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                drawRoundRect(
                     color = Color.Black.copy(alpha = if (c.isDark) 0.45f else 0.18f),
-                    radius = r + 1.dp.toPx(),
-                    center = Offset(cx, thumbY + 1.dp.toPx())
+                    topLeft = Offset(cx - capW / 2f, thumbY - capH / 2f + 1.dp.toPx()),
+                    size = Size(capW, capH),
+                    cornerRadius = capRadius
                 )
-                drawCircle(
+                drawRoundRect(
                     color = Color.White,
-                    radius = r,
-                    center = Offset(cx, thumbY)
+                    topLeft = Offset(cx - capW / 2f, thumbY - capH / 2f),
+                    size = Size(capW, capH),
+                    cornerRadius = capRadius
                 )
                 if (!c.isDark) {
-                    drawCircle(
-                        color = Color.Black.copy(alpha = 0.12f),
-                        radius = r,
-                        center = Offset(cx, thumbY),
+                    drawRoundRect(
+                        color = Color.Black.copy(alpha = 0.14f),
+                        topLeft = Offset(cx - capW / 2f, thumbY - capH / 2f),
+                        size = Size(capW, capH),
+                        cornerRadius = capRadius,
                         style = Stroke(width = 0.75.dp.toPx())
                     )
                 }
+                // Crisp center grip notch on fader cap
+                drawLine(
+                    color = if (canEdit) c.accent else Color(0xFF9CA3AF),
+                    start = Offset(cx - capW * 0.26f, thumbY),
+                    end = Offset(cx + capW * 0.26f, thumbY),
+                    strokeWidth = 1.2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
             }
         }
 
