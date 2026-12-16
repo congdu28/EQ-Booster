@@ -214,6 +214,19 @@ class EqRepository private constructor(context: Context) {
         }
     }
 
+    fun resetAllToDefaults() {
+        updateSettings(debouncedPersist = false) { current ->
+            current.copy(
+                isMasterEnabled = true,
+                engineMode = EngineMode.AUTO,
+                sessionMode = SessionMode.HYBRID,
+                autoSwitchByOutput = true,
+                chipsetOptimizationEnabled = true,
+                profilesByOutput = AppSettings.defaultProfilesMap(detectedDevice.matchedProfile.id)
+            )
+        }
+    }
+
     private fun updateCurrentProfile(
         debouncedPersist: Boolean = false,
         transform: (EqProfileSettings) -> EqProfileSettings

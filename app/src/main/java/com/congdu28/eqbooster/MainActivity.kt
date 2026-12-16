@@ -150,6 +150,8 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     onToggleMaster = viewModel::toggleMaster,
                     onBypassChanged = viewModel::setBypassed,
                     onOpenUpdateDialog = viewModel::openUpdateDialog,
+                    onStartUpdateDownload = viewModel::startUpdateDownload,
+                    onInstallUpdateApk = viewModel::triggerInstallApk,
                     onSelectBoostMode = viewModel::selectBoostMode,
                     onSelectBrandTuning = viewModel::setAudioBrandTuning,
                     onBrandTuningIntensityChange = viewModel::setAudioBrandTuningIntensity,
@@ -160,7 +162,8 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     onVirtualizerChange = viewModel::setVirtualizerStrength,
                     onLimiterToggle = viewModel::setLimiterEnabled,
                     onOpenDeviceTab = { selectedTab = 1 },
-                    onDismissConflictTip = { viewModel.setEqConflictTipDismissed(true) }
+                    onDismissConflictTip = { viewModel.setEqConflictTipDismissed(true) },
+                    onResetAllDefaults = viewModel::resetAllToDefaults
                 )
 
                 1 -> DeviceProfilesScreen(

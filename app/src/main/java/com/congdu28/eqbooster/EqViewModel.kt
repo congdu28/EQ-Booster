@@ -54,6 +54,8 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
+    private var hasAutoPromptedVersion: String? = null
+
     init {
         refreshHardwareInfo(forceRefresh = false)
         checkForUpdates(silent = true)
@@ -75,6 +77,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                     _updateState.value = UpdateState.Available(info)
                     if (silent) {
                         AppUpdater.postUpdateNotification(appContext, info)
+                        if (hasAutoPromptedVersion != info.versionName) {
+                            hasAutoPromptedVersion = info.versionName
+                            _showUpdateDialog.value = true
+                        }
                     }
                 } else if (!silent) {
                     _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
@@ -233,6 +239,12 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     fun setSessionMode(mode: SessionMode) = repository.setSessionMode(mode)
     fun setAutoSwitchByOutput(enabled: Boolean) = repository.setAutoSwitchByOutput(enabled)
     fun setAutoStartOnBoot(enabled: Boolean) = repository.setAutoStartOnBoot(enabled)
+
+    fun resetAllToDefaults() {
+        repository.resetAllToDefaults()
+        EqForegroundService.startOrUpdate(appContext)
+        EqQuickSettingsTileService.requestSync(appContext)
+    }
 
     fun saveCurrentAsPreset(name: String) = repository.saveCurrentAsPreset(name)
     fun applyCustomPreset(preset: CustomPreset) = repository.applyCustomPreset(preset)

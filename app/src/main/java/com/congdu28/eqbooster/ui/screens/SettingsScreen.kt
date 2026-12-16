@@ -147,7 +147,7 @@ fun SettingsScreen(
                             color = c.textPrimary
                         )
                         Text(
-                            text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • ${hardwareInfo.dspProfile.vendor.shortBadge}",
+                            text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Tác giả: CD",
                             fontSize = 12.sp,
                             color = c.textSecondary,
                             style = tabular,
@@ -374,16 +374,16 @@ fun SettingsScreen(
                         ) {
                             Text(
                                 text = if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
-                                    "Phát hiện bộ EQ hệ thống: ${hardwareInfo.detectedSystemSuites.joinToString(", ")}"
+                                    "Máy bạn đang bật sẵn: ${hardwareInfo.detectedSystemSuites.joinToString(", ")}"
                                 } else {
-                                    "Khuyến nghị tránh xung đột EQ"
+                                    "Mẹo nghe hay hơn: Tắt EQ gốc của máy"
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = c.warning
                             )
                             Text(
-                                text = "Hãy tắt Dolby Atmos, Dirac, Mi Sound, SoundAlive, Histen và EQ tích hợp trong Spotify / Zing MP3 / Wavelet để EQ Booster cho âm thanh sạch, không vỡ tiếng.",
+                                text = "Để âm thanh trong, chắc và không bị rè do 2 bộ chỉnh âm chạy chồng nhau, hãy tắt tạm EQ gốc trên máy (Dolby Atmos, Xiaomi Sound, SoundAlive...) và tắt EQ trong Spotify / Zing MP3.",
                                 fontSize = 11.sp,
                                 color = c.textSecondary
                             )
@@ -665,6 +665,78 @@ fun SettingsScreen(
                         )
                         runtimeState.lastError?.let { err ->
                             Text("Ghi chú kỹ thuật: $err", fontSize = 11.sp, color = c.warning)
+                        }
+                    }
+                }
+
+                IosHairlineDivider()
+
+                IosExpandableRow(
+                    title = "Giới thiệu & Tính năng nổi bật",
+                    summary = "CD • v${BuildConfig.VERSION_NAME}",
+                    leading = { SettingsCategoryIcon("about") },
+                    expanded = expandedKey == "about",
+                    onToggle = { toggleSection("about") }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(c.canvasBackground)
+                                .border(0.75.dp, c.separator, RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AppBrandLogo(size = 42.dp, cornerRadius = 11.dp)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "EQ Booster",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = c.textPrimary
+                                )
+                                Text(
+                                    text = "Phiên bản v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                    fontSize = 12.sp,
+                                    color = c.accent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = tabular
+                                )
+                                Text(
+                                    text = "Tác giả: CD",
+                                    fontSize = 12.sp,
+                                    color = c.textSecondary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Tính năng nổi bật",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary
+                        )
+                        val highlights = remember {
+                            listOf(
+                                "• Xử lý âm thanh toàn hệ thống (Dual-Engine 10-Band + Limiter bảo vệ màng loa chống rè).",
+                                "• 14 chất âm hãng loa nổi tiếng (Bose, JBL, Marshall, Harman Kardon, Sony, Focal...) & 10 chế độ Boost nhanh.",
+                                "• 39 hồ sơ âm học theo dòng máy & tai nghe AutoEQ, tự nhận diện thiết bị và tự chuyển theo ngõ ra.",
+                                "• EQ Pro 10 dải tần chuyên sâu có khóa chống kéo nhầm, cân bằng Trái/Phải và chia sẻ Preset qua mã EQB1.",
+                                "• Tối ưu DSP theo Chipset phần cứng, phím tắt thanh thông báo & tự cập nhật APK ngay trong app."
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            highlights.forEach { line ->
+                                Text(
+                                    text = line,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    color = c.textSecondary
+                                )
+                            }
                         }
                     }
                 }

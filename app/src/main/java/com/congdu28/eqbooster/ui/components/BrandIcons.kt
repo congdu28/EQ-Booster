@@ -543,6 +543,7 @@ fun SettingsCategoryIcon(
         "engine" -> Color(0xFFA855F7)
         "automation" -> Color(0xFFFF9F0A)
         "warning" -> Color(0xFFF59E0B)
+        "about" -> Color(0xFF0284C7)
         else -> Color(0xFF64748B)
     }
 
@@ -614,6 +615,11 @@ fun SettingsCategoryIcon(
                     drawPath(tri, color = fg, style = stroke)
                     drawLine(fg, Offset(w * 0.5f, h * 0.38f), Offset(w * 0.5f, h * 0.62f), sw, StrokeCap.Round)
                     drawCircle(fg, radius = 1.1.dp.toPx(), center = Offset(w * 0.5f, h * 0.76f))
+                }
+                "about" -> {
+                    drawCircle(fg, radius = w * 0.42f, center = Offset(w * 0.5f, h * 0.5f), style = stroke)
+                    drawCircle(fg, radius = 1.2.dp.toPx(), center = Offset(w * 0.5f, h * 0.31f))
+                    drawLine(fg, Offset(w * 0.5f, h * 0.46f), Offset(w * 0.5f, h * 0.72f), sw, StrokeCap.Round)
                 }
                 else -> {
                     drawCircle(fg, radius = w * 0.38f, center = Offset(w * 0.5f, h * 0.5f), style = stroke)

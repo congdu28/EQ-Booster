@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,6 +85,7 @@ import com.congdu28.eqbooster.ui.components.IosToggleSwitch
 import com.congdu28.eqbooster.ui.components.SettingsCategoryIcon
 import com.congdu28.eqbooster.ui.components.iosPressable
 import com.congdu28.eqbooster.ui.theme.EqTheme
+import com.congdu28.eqbooster.update.UpdateReleaseInfo
 import com.congdu28.eqbooster.update.UpdateState
 import kotlin.math.roundToInt
 
@@ -101,6 +103,8 @@ fun BoostDashboardScreen(
     onToggleMaster: (Boolean) -> Unit,
     onBypassChanged: (Boolean) -> Unit,
     onOpenUpdateDialog: () -> Unit,
+    onStartUpdateDownload: (UpdateReleaseInfo) -> Unit,
+    onInstallUpdateApk: () -> Unit,
     onSelectBoostMode: (String) -> Unit,
     onSelectBrandTuning: (String) -> Unit,
     onBrandTuningIntensityChange: (Float) -> Unit,
@@ -111,7 +115,8 @@ fun BoostDashboardScreen(
     onVirtualizerChange: (Int) -> Unit,
     onLimiterToggle: (Boolean) -> Unit,
     onOpenDeviceTab: () -> Unit,
-    onDismissConflictTip: () -> Unit
+    onDismissConflictTip: () -> Unit,
+    onResetAllDefaults: () -> Unit
 ) {
     val c = EqTheme.colors
     val context = LocalContext.current
@@ -136,6 +141,8 @@ fun BoostDashboardScreen(
     }
     var holdingCompare by remember { mutableStateOf(false) }
     var audioSettingsHint by remember { mutableStateOf<String?>(null) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var resetFeedback by remember { mutableStateOf<String?>(null) }
     val selectedBrandIndex = audioBrandTunings.indexOfFirst { it.id == profile.audioBrandTuningId }
     var showAllBrands by remember(profile.audioBrandTuningId) {
         mutableStateOf(selectedBrandIndex >= 8)
@@ -190,12 +197,7 @@ fun BoostDashboardScreen(
 
         // EQ Conflict Prevention Advisory Card
         if (!settings.eqConflictTipDismissed) {
-            item {
-                val detectedText = if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
-                    "Phát hiện máy có sẵn: ${hardwareInfo.detectedSystemSuites.joinToString(", ")}. "
-                } else {
-                    ""
-                }
+            item(key = "boost_conflict_tip") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -212,21 +214,26 @@ fun BoostDashboardScreen(
                         SettingsCategoryIcon(kind = "warning")
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Tắt các bộ chỉnh EQ khác để tránh xung đột",
+                                text = "Mẹo nghe hay hơn: Tắt EQ gốc của máy",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = c.warning
                             )
                             Text(
-                                text = "Giúp âm thanh sạch, không bị rè vỡ hoặc méo tiếng",
+                                text = "Tránh 2 bộ chỉnh âm chạy chồng nhau gây rè hoặc méo tiếng",
                                 fontSize = 11.sp,
                                 color = c.textSecondary
                             )
                         }
                     }
 
+                    val bodyText = if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
+                        "Máy bạn đang có sẵn ${hardwareInfo.detectedSystemSuites.joinToString(", ")}. Để EQ Booster cho âm thanh trong và chắc nhất, hãy vào Cài đặt âm thanh tắt tạm mục này (và tắt EQ trong Spotify / Zing MP3 nếu đang bật)."
+                    } else {
+                        "Để âm thanh trong trẻo và không bị rè vỡ, hãy tắt tạm hiệu ứng âm thanh có sẵn của máy (như Dolby Atmos, Xiaomi Sound, SoundAlive...) và tắt EQ trong app nhạc (Spotify, Zing MP3) khi dùng EQ Booster."
+                    }
                     Text(
-                        text = "${detectedText}Hãy tắt EQ có sẵn của máy (Dolby Atmos, Dirac, Mi Sound, SoundAlive, Histen, OReality) và tắt EQ trong app nhạc (Spotify, Zing MP3, Wavelet, Poweramp EQ) khi dùng EQ Booster.",
+                        text = bodyText,
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = c.textSecondary
@@ -237,7 +244,7 @@ fun BoostDashboardScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         IosActionButton(
-                            label = "Mở Âm Thanh Máy",
+                            label = "Mở Cài Đặt Âm Thanh",
                             isPrimary = false,
                             onClick = {
                                 val res = SystemAudioSettingsLauncher.openSystemAudioEffects(context)
@@ -245,7 +252,7 @@ fun BoostDashboardScreen(
                             }
                         )
                         IosActionButton(
-                            label = "Đã tắt, ẩn gợi ý",
+                            label = "Đã hiểu, ẩn đi",
                             isPrimary = true,
                             onClick = onDismissConflictTip
                         )
@@ -263,17 +270,20 @@ fun BoostDashboardScreen(
             }
         }
 
-        // In-App Update Banner
+        // In-App Update Banner (1-tap download & install)
         if (updateState is UpdateState.Available ||
             updateState is UpdateState.Downloading ||
             updateState is UpdateState.ReadyToInstall
         ) {
-            item {
-                val bannerText = when (updateState) {
-                    is UpdateState.Available -> "Có bản cập nhật v${updateState.info.versionName} • Chạm để tải & cài"
-                    is UpdateState.Downloading -> "Đang tải v${updateState.info.versionName} (${(updateState.progressFraction * 100).toInt()}%)"
-                    is UpdateState.ReadyToInstall -> "Đã tải xong v${updateState.info.versionName} • Chạm để cài ngay"
-                    else -> ""
+            item(key = "boost_update_banner") {
+                val (bannerText, actionLabel) = when (updateState) {
+                    is UpdateState.Available ->
+                        "Có bản cập nhật mới v${updateState.info.versionName} • Chạm để tải & cài ngay" to "Tải & Cài ›"
+                    is UpdateState.Downloading ->
+                        "Đang tải v${updateState.info.versionName} (${(updateState.progressFraction * 100).toInt()}%)" to "Chi tiết ›"
+                    is UpdateState.ReadyToInstall ->
+                        "Đã tải xong v${updateState.info.versionName} • Chạm để cài đặt" to "Cài ngay ›"
+                    else -> "" to ""
                 }
                 Row(
                     modifier = Modifier
@@ -281,7 +291,19 @@ fun BoostDashboardScreen(
                         .clip(RoundedCornerShape(16.dp))
                         .background(c.accentSoft)
                         .border(0.75.dp, c.accent.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                        .iosPressable(hapticOnClick = true, onClick = onOpenUpdateDialog)
+                        .iosPressable(hapticOnClick = true) {
+                            when (updateState) {
+                                is UpdateState.Available -> onStartUpdateDownload(updateState.info)
+                                is UpdateState.ReadyToInstall -> {
+                                    if (updateState.needsInstallPermission) {
+                                        onOpenUpdateDialog()
+                                    } else {
+                                        onInstallUpdateApk()
+                                    }
+                                }
+                                else -> onOpenUpdateDialog()
+                            }
+                        }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -295,7 +317,7 @@ fun BoostDashboardScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "Cập nhật ›",
+                        text = actionLabel,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = c.accent,
@@ -681,7 +703,89 @@ fun BoostDashboardScreen(
             }
         }
 
+        // Reset All To Defaults Card
+        item(key = "boost_reset_defaults") {
+            IosGroupedCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Khôi phục về cấu hình chuẩn ban đầu (Hãng Bose • Limiter Bật • Thanh EQ về 0). Các Preset cá nhân bạn đã lưu vẫn được giữ nguyên.",
+                        fontSize = 12.sp,
+                        color = c.textSecondary
+                    )
+                    resetFeedback?.let { msg ->
+                        Text(
+                            text = msg,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.green
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.red.copy(alpha = 0.12f))
+                            .border(0.75.dp, c.red.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
+                            .iosPressable(hapticOnClick = true) { showResetConfirmDialog = true }
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Đặt Lại Tất Cả Về Mặc Định",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.red
+                        )
+                    }
+                }
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+
+    if (showResetConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmDialog = false },
+            containerColor = c.surface,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    text = "Đặt lại về mặc định?",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.textPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "Toàn bộ thanh tăng âm, chế độ Boost, hãng loa và 10 dải EQ sẽ trở về cấu hình chuẩn (Hãng Bose, bật Limiter bảo vệ loa, tự nhận thiết bị). Các Preset bạn đã lưu vẫn được giữ lại.",
+                    fontSize = 13.sp,
+                    color = c.textSecondary
+                )
+            },
+            confirmButton = {
+                IosActionButton(
+                    label = "Đặt Lại Ngay",
+                    isPrimary = true,
+                    onClick = {
+                        onResetAllDefaults()
+                        resetFeedback = "Đã đặt lại tất cả thông số về cấu hình mặc định!"
+                        showResetConfirmDialog = false
+                    }
+                )
+            },
+            dismissButton = {
+                Text(
+                    text = "Hủy",
+                    fontSize = 14.sp,
+                    color = c.textSecondary,
+                    modifier = Modifier
+                        .iosPressable { showResetConfirmDialog = false }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        )
     }
 }
 

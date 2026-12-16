@@ -868,7 +868,7 @@ fun AppUpdateDialog(
             when (updateState) {
                 is UpdateState.Available -> {
                     IosActionButton(
-                        label = "Tải & Cài Đặt",
+                        label = "Tải & Cài Đặt Ngay",
                         isPrimary = true,
                         onClick = { onStartDownload(updateState.info) }
                     )
