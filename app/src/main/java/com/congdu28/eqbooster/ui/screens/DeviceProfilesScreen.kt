@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.model.DeviceProfile
+import com.congdu28.eqbooster.ui.components.DeviceBrandIcon
 import com.congdu28.eqbooster.ui.components.IosActionButton
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
 import com.congdu28.eqbooster.ui.components.IosLargeHeader
@@ -187,11 +188,17 @@ fun DeviceProfilesScreen(
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    DeviceBrandIcon(
+                        brandId = profile.brandId,
+                        speakerType = profile.speakerType,
+                        selected = isSelected
+                    )
+
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -219,7 +226,7 @@ fun DeviceProfilesScreen(
 
                         Text(
                             text = profile.modelName,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = c.textPrimary,
                             maxLines = 1,
@@ -227,7 +234,7 @@ fun DeviceProfilesScreen(
                         )
                         Text(
                             text = profile.description,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             color = c.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -242,8 +249,8 @@ fun DeviceProfilesScreen(
                             bandsDb = profile.correctionCurve,
                             accentColor = if (isSelected) c.accent else c.textSecondary,
                             modifier = Modifier
-                                .width(76.dp)
-                                .height(40.dp)
+                                .width(68.dp)
+                                .height(38.dp)
                         )
                         if (isSelected) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

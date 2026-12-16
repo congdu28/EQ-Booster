@@ -1,5 +1,6 @@
 package com.congdu28.eqbooster.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -20,10 +21,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,11 +56,12 @@ import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
+import com.congdu28.eqbooster.ui.components.AudioBrandIcon
+import com.congdu28.eqbooster.ui.components.BoostModeIcon
 import com.congdu28.eqbooster.ui.components.EqCurveCanvas
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
 import com.congdu28.eqbooster.ui.components.IosHairlineDivider
 import com.congdu28.eqbooster.ui.components.IosLargeHeader
-import com.congdu28.eqbooster.ui.components.IosPillChip
 import com.congdu28.eqbooster.ui.components.IosSectionHeader
 import com.congdu28.eqbooster.ui.components.IosStatusPill
 import com.congdu28.eqbooster.ui.components.IosThinSlider
@@ -113,6 +117,14 @@ fun BoostDashboardScreen(
         )
     }
     var holdingCompare by remember { mutableStateOf(false) }
+    val selectedBrandIndex = audioBrandTunings.indexOfFirst { it.id == profile.audioBrandTuningId }
+    var showAllBrands by remember(profile.audioBrandTuningId) {
+        mutableStateOf(selectedBrandIndex >= 8)
+    }
+    val selectedModeIndex = boostModes.indexOfFirst { it.id == profile.boostModeId }
+    var showAllModes by remember(profile.boostModeId) {
+        mutableStateOf(selectedModeIndex >= 6)
+    }
     val compareScale by animateFloatAsState(
         targetValue = if (holdingCompare) 0.97f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -300,38 +312,70 @@ fun BoostDashboardScreen(
             }
         }
 
-        // Quick Boost Modes (Pill-Shaped Horizontal Scroll)
+        // Quick Boost Modes (2-Column Visual Icon Grid)
         item {
             IosSectionHeader("Chế Độ Boost Nhanh (${boostModes.size})")
         }
 
         item {
-            IosGroupedCard(contentPadding = PaddingValues(vertical = 16.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(boostModes, key = { it.id }) { mode ->
-                            IosPillChip(
-                                label = mode.title,
-                                selected = mode.id == profile.boostModeId,
-                                onClick = { onSelectBoostMode(mode.id) }
+            IosGroupedCard(contentPadding = PaddingValues(16.dp)) {
+                Column(
+                    modifier = Modifier.animateContentSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val visibleModes = if (showAllModes) boostModes else boostModes.take(6)
+                    val modeRows = visibleModes.chunked(2)
+
+                    modeRows.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { mode ->
+                                val selected = mode.id == profile.boostModeId
+                                BoostModeTile(
+                                    mode = mode,
+                                    selected = selected,
+                                    onClick = { onSelectBoostMode(mode.id) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    if (boostModes.size > 6) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(c.surfaceElevated)
+                                .iosPressable(hapticOnClick = true) { showAllModes = !showAllModes }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (showAllModes) "Thu gọn chế độ ▴" else "Xem tất cả ${boostModes.size} chế độ Boost ▾",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent
                             )
                         }
                     }
 
                     Text(
                         text = "${activeBoostMode.title}: ${activeBoostMode.subtitle}",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = c.textSecondary,
-                        modifier = Modifier.padding(horizontal = 20.dp)
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }
         }
 
-        // Famous Audio Brand Tunings (Pill-Shaped Horizontal Scroll)
+        // Famous Audio Brand Tunings (2-Column Visual Brand Icon Grid)
         item {
             IosSectionHeader("Tuning Hãng Âm Thanh (${audioBrandTunings.size})")
         }
@@ -339,24 +383,60 @@ fun BoostDashboardScreen(
         item {
             IosGroupedCard(
                 highlightBorderColor = if (activeBrandTuning.id != "none") c.accent.copy(alpha = 0.35f) else null,
-                contentPadding = PaddingValues(vertical = 16.dp)
+                contentPadding = PaddingValues(16.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(audioBrandTunings, key = { it.id }) { tuning ->
-                            IosPillChip(
-                                label = tuning.brandName,
-                                selected = tuning.id == profile.audioBrandTuningId,
-                                onClick = { onSelectBrandTuning(tuning.id) }
+                Column(
+                    modifier = Modifier.animateContentSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val visibleBrands = if (showAllBrands) audioBrandTunings else audioBrandTunings.take(8)
+                    val brandRows = visibleBrands.chunked(2)
+
+                    brandRows.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            pair.forEach { tuning ->
+                                val selected = tuning.id == profile.audioBrandTuningId
+                                AudioBrandTile(
+                                    tuning = tuning,
+                                    selected = selected,
+                                    onClick = { onSelectBrandTuning(tuning.id) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    if (audioBrandTunings.size > 8) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(c.surfaceElevated)
+                                .iosPressable(hapticOnClick = true) { showAllBrands = !showAllBrands }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val remaining = audioBrandTunings.size - 8
+                            Text(
+                                text = if (showAllBrands) "Thu gọn danh sách hãng ▴" else "Xem thêm $remaining hãng âm thanh (Sennheiser, B&O, B&W...) ▾",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp)
                             )
                         }
                     }
 
                     Column(
-                        modifier = Modifier.padding(horizontal = 20.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
@@ -461,6 +541,105 @@ fun BoostDashboardScreen(
         }
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun AudioBrandTile(
+    tuning: AudioBrandTuning,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) c.accentSoft else c.canvasBackground)
+            .border(
+                width = if (selected) 1.dp else 0.75.dp,
+                color = if (selected) c.accent else c.separator,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .iosPressable(hapticOnClick = true, onClick = onClick)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            AudioBrandIcon(brandId = tuning.id, selected = selected)
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = c.accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = tuning.brandName,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) c.accent else c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = tuning.signatureTitle,
+                fontSize = 11.sp,
+                color = c.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoostModeTile(
+    mode: BoostMode,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) c.accentSoft else c.canvasBackground)
+            .border(
+                width = if (selected) 1.dp else 0.75.dp,
+                color = if (selected) c.accent else c.separator,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .iosPressable(hapticOnClick = true, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        BoostModeIcon(modeId = mode.id, selected = selected)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = mode.title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) c.accent else c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = mode.subtitle,
+                fontSize = 10.sp,
+                color = c.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
