@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
-import com.congdu28.eqbooster.ui.theme.EqColors
+import com.congdu28.eqbooster.ui.theme.EqTheme
 
 @Composable
 fun EqCurveCanvas(
@@ -32,30 +32,31 @@ fun EqCurveCanvas(
     isActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val c = EqTheme.colors
     val lineBrush = if (isActive) {
-        Brush.horizontalGradient(listOf(EqColors.CyanAccent, EqColors.CoralAccent))
+        Brush.horizontalGradient(listOf(c.accent, c.orange))
     } else {
-        Brush.horizontalGradient(listOf(EqColors.TextSecondary, EqColors.TextSecondary))
+        Brush.horizontalGradient(listOf(c.textTertiary, c.textTertiary))
     }
     val fillBrush = if (isActive) {
         Brush.verticalGradient(
             listOf(
-                EqColors.CyanAccent.copy(alpha = 0.28f),
-                EqColors.CoralAccent.copy(alpha = 0.04f),
+                c.accent.copy(alpha = if (c.isDark) 0.26f else 0.18f),
+                c.orange.copy(alpha = 0.04f),
                 Color.Transparent
             )
         )
     } else {
-        Brush.verticalGradient(listOf(EqColors.TextSecondary.copy(alpha = 0.1f), Color.Transparent))
+        Brush.verticalGradient(listOf(c.textTertiary.copy(alpha = 0.08f), Color.Transparent))
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(148.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(EqColors.Obsidian)
-            .border(1.dp, EqColors.CardBorder, RoundedCornerShape(16.dp))
+            .height(142.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(c.canvasBackground)
+            .border(0.5.dp, c.separator.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 14.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -63,21 +64,19 @@ fun EqCurveCanvas(
             val h = size.height
             val midY = h / 2f
 
-            // Horizontal dB reference lines (+10, 0, -10)
-            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f))
             val dbRefs = floatArrayOf(-10f, -5f, 0f, 5f, 10f)
             for (db in dbRefs) {
                 val y = dbToY(db, h)
                 drawLine(
-                    color = if (db == 0f) EqColors.CardBorder.copy(alpha = 0.9f) else EqColors.CardBorder.copy(alpha = 0.35f),
+                    color = if (db == 0f) c.separator else c.separator.copy(alpha = 0.45f),
                     start = Offset(0f, y),
                     end = Offset(w, y),
-                    strokeWidth = if (db == 0f) 1.5f else 1f,
+                    strokeWidth = if (db == 0f) 1.3f else 0.9f,
                     pathEffect = if (db == 0f) null else dashEffect
                 )
             }
 
-            // Optional secondary user-only curve
             if (userBandsDb != null && userBandsDb.size == EQ_BAND_COUNT) {
                 val userPoints = List(EQ_BAND_COUNT) { idx ->
                     val x = idx.toFloat() / (EQ_BAND_COUNT - 1) * w
@@ -87,8 +86,8 @@ fun EqCurveCanvas(
                 val userPath = buildSmoothCurvePath(userPoints)
                 drawPath(
                     path = userPath,
-                    color = EqColors.TextSecondary.copy(alpha = 0.45f),
-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashEffect)
+                    color = c.textSecondary.copy(alpha = 0.45f),
+                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashEffect)
                 )
             }
 
@@ -110,24 +109,24 @@ fun EqCurveCanvas(
             drawPath(
                 path = curvePath,
                 brush = lineBrush,
-                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
             )
 
             points.forEachIndexed { idx, pt ->
                 val gain = effectiveBandsDb.getOrElse(idx) { 0f }
                 val dotColor = when {
-                    !isActive -> EqColors.TextSecondary
-                    gain >= 4f -> EqColors.CoralAccent
-                    else -> EqColors.CyanAccent
+                    !isActive -> c.textTertiary
+                    gain >= 4f -> c.orange
+                    else -> c.accent
                 }
                 drawCircle(
-                    color = dotColor.copy(alpha = 0.25f),
-                    radius = 6.dp.toPx(),
+                    color = dotColor.copy(alpha = 0.22f),
+                    radius = 5.5.dp.toPx(),
                     center = pt
                 )
                 drawCircle(
                     color = dotColor,
-                    radius = 3.2.dp.toPx(),
+                    radius = 2.8.dp.toPx(),
                     center = pt
                 )
             }
@@ -138,19 +137,21 @@ fun EqCurveCanvas(
 @Composable
 fun MiniCurvePreview(
     bandsDb: List<Float>,
-    accentColor: Color = EqColors.CyanAccent,
+    accentColor: Color = EqTheme.colors.accent,
     modifier: Modifier = Modifier
 ) {
+    val c = EqTheme.colors
     Canvas(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(EqColors.Obsidian)
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.canvasBackground)
+            .border(0.5.dp, c.separator.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
             .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         val w = size.width
         val h = size.height
         drawLine(
-            color = EqColors.CardBorder.copy(alpha = 0.6f),
+            color = c.separator.copy(alpha = 0.65f),
             start = Offset(0f, h / 2f),
             end = Offset(w, h / 2f),
             strokeWidth = 1f

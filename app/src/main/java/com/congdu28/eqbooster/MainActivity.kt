@@ -1,29 +1,21 @@
 package com.congdu28.eqbooster
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,19 +24,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.congdu28.eqbooster.ui.components.AppUpdateDialog
+import com.congdu28.eqbooster.ui.components.IosBottomTabBar
 import com.congdu28.eqbooster.ui.screens.BoostDashboardScreen
 import com.congdu28.eqbooster.ui.screens.DeviceProfilesScreen
 import com.congdu28.eqbooster.ui.screens.EqProScreen
 import com.congdu28.eqbooster.ui.screens.SettingsScreen
 import com.congdu28.eqbooster.ui.theme.EqBoosterTheme
-import com.congdu28.eqbooster.ui.theme.EqColors
+import com.congdu28.eqbooster.ui.theme.EqTheme
+import com.congdu28.eqbooster.ui.theme.resolveIsDarkTheme
+import com.congdu28.eqbooster.update.AppUpdater
+import com.congdu28.eqbooster.update.UpdateState
 
 class MainActivity : ComponentActivity() {
     private val viewModel: EqViewModel by viewModels()
@@ -59,11 +50,40 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
+        handleIntent(intent)
 
         setContent {
-            EqBoosterTheme {
+            val settings by viewModel.settings.collectAsState()
+            val isDark = resolveIsDarkTheme(settings.themeMode)
+
+            LaunchedEffect(isDark) {
+                val style = if (isDark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+
+            EqBoosterTheme(themeMode = settings.themeMode) {
                 EqBoosterApp(viewModel = viewModel)
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.recheckInstallPermission()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(AppUpdater.EXTRA_OPEN_UPDATE, false) == true) {
+            viewModel.openUpdateDialog()
         }
     }
 
@@ -87,8 +107,12 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
     val settings by viewModel.settings.collectAsState()
     val runtimeState by viewModel.runtimeState.collectAsState()
     val hardwareInfo by viewModel.hardwareInfo.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsState()
+
     val activeProfile = settings.currentProfile()
     val activeDeviceProfile = viewModel.resolveCurrentDeviceProfile(activeProfile.deviceProfileId)
+    val hasUpdateBadge = updateState is UpdateState.Available || updateState is UpdateState.ReadyToInstall
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -99,53 +123,13 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
     }
 
     Scaffold(
-        containerColor = EqColors.Obsidian,
+        containerColor = EqTheme.colors.background,
         bottomBar = {
-            NavigationBar(
-                containerColor = EqColors.SurfaceDark,
-                tonalElevation = 0.dp
-            ) {
-                val itemColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = EqColors.CyanAccent,
-                    selectedTextColor = EqColors.CyanAccent,
-                    unselectedIconColor = EqColors.TextSecondary,
-                    unselectedTextColor = EqColors.TextSecondary,
-                    indicatorColor = EqColors.CyanDim.copy(alpha = 0.55f)
-                )
-
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Filled.PlayArrow, contentDescription = "Boost") },
-                    label = { Text("Boost", fontSize = 11.sp) },
-                    colors = itemColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Filled.Menu, contentDescription = "Theo Máy") },
-                    label = { Text("Theo Máy", fontSize = 11.sp) },
-                    colors = itemColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = {
-                        EqualizerTabIcon(
-                            color = if (selectedTab == 2) EqColors.CyanAccent else EqColors.TextSecondary
-                        )
-                    },
-                    label = { Text("EQ Pro", fontSize = 11.sp) },
-                    colors = itemColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = "Cài Đặt") },
-                    label = { Text("Cài Đặt", fontSize = 11.sp) },
-                    colors = itemColors
-                )
-            }
+            IosBottomTabBar(
+                selectedTab = selectedTab,
+                hasUpdateBadge = hasUpdateBadge,
+                onSelectTab = { selectedTab = it }
+            )
         }
     ) { innerPadding ->
         Box(
@@ -158,12 +142,14 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     settings = settings,
                     runtimeState = runtimeState,
                     hardwareInfo = hardwareInfo,
+                    updateState = updateState,
                     detectedDevice = viewModel.detectedDevice,
                     activeDeviceProfile = activeDeviceProfile,
                     boostModes = viewModel.boostModes,
                     audioBrandTunings = viewModel.audioBrandTunings,
                     onToggleMaster = viewModel::toggleMaster,
                     onBypassChanged = viewModel::setBypassed,
+                    onOpenUpdateDialog = viewModel::openUpdateDialog,
                     onSelectBoostMode = viewModel::selectBoostMode,
                     onSelectBrandTuning = viewModel::setAudioBrandTuning,
                     onBrandTuningIntensityChange = viewModel::setAudioBrandTuningIntensity,
@@ -200,7 +186,13 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     settings = settings,
                     runtimeState = runtimeState,
                     hardwareInfo = hardwareInfo,
+                    updateState = updateState,
                     detectedDevice = viewModel.detectedDevice,
+                    onThemeModeChange = viewModel::setThemeMode,
+                    onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
+                    onStartDownload = viewModel::startUpdateDownload,
+                    onInstallApk = viewModel::triggerInstallApk,
+                    onOpenUpdateDialog = viewModel::openUpdateDialog,
                     onSessionModeChange = viewModel::setSessionMode,
                     onEngineModeChange = viewModel::setEngineMode,
                     onAutoSwitchChange = viewModel::setAutoSwitchByOutput,
@@ -211,24 +203,16 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
             }
         }
     }
-}
 
-@Composable
-private fun EqualizerTabIcon(color: Color) {
-    Canvas(modifier = Modifier.size(22.dp)) {
-        val w = size.width
-        val h = size.height
-        val barW = w / 5.5f
-        val heights = floatArrayOf(0.45f, 0.85f, 0.62f, 0.95f)
-        heights.forEachIndexed { idx, frac ->
-            val x = idx * (barW * 1.4f) + barW * 0.3f
-            val barH = h * frac
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(x, h - barH),
-                size = Size(barW, barH),
-                cornerRadius = CornerRadius(3f, 3f)
-            )
-        }
+    if (showUpdateDialog) {
+        AppUpdateDialog(
+            updateState = updateState,
+            currentVersion = BuildConfig.VERSION_NAME,
+            onStartDownload = viewModel::startUpdateDownload,
+            onInstallApk = viewModel::triggerInstallApk,
+            onOpenInstallPermission = viewModel::openInstallPermissionSettings,
+            onRetryCheck = { viewModel.checkForUpdates(silent = false) },
+            onDismiss = viewModel::dismissUpdateDialog
+        )
     }
 }

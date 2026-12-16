@@ -26,8 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -40,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,8 +46,11 @@ import androidx.compose.ui.unit.sp
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.model.DeviceProfile
 import com.congdu28.eqbooster.model.SpeakerType
+import com.congdu28.eqbooster.ui.components.IosGroupedCard
+import com.congdu28.eqbooster.ui.components.IosLargeHeader
+import com.congdu28.eqbooster.ui.components.IosSectionHeader
 import com.congdu28.eqbooster.ui.components.MiniCurvePreview
-import com.congdu28.eqbooster.ui.theme.EqColors
+import com.congdu28.eqbooster.ui.theme.EqTheme
 
 @Composable
 fun DeviceProfilesScreen(
@@ -58,6 +60,7 @@ fun DeviceProfilesScreen(
     onSelectProfile: (String) -> Unit,
     onApplyDetectedProfile: () -> Unit
 ) {
+    val c = EqTheme.colors
     var searchQuery by remember { mutableStateOf("") }
     var selectedBrandId by remember { mutableStateOf("all") }
 
@@ -81,102 +84,108 @@ fun DeviceProfilesScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(EqColors.Obsidian),
-        contentPadding = PaddingValues(16.dp),
+            .background(c.background),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            IosLargeHeader(
+                title = "Thiết bị",
+                subtitle = "Cấu hình tối ưu theo từng dòng điện thoại & tai nghe"
+            )
+        }
+
         // Auto-detected Device Card
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = EqColors.CardDark),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, EqColors.CyanAccent.copy(alpha = 0.5f))
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            IosGroupedCard(highlightBorderColor = c.accent.copy(alpha = 0.4f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Thiết Bị Của Bạn (Tự Nhận Diện)",
-                        fontSize = 12.sp,
+                        text = "ĐIỆN THOẠI CỦA BẠN",
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = EqColors.CyanAccent
+                        color = c.accent
                     )
                     Text(
                         text = detectedDevice.displayName,
-                        fontSize = 18.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = EqColors.TextPrimary
+                        color = c.textPrimary
                     )
                     Text(
-                        text = "Khuyến nghị: ${detectedDevice.matchedProfile.brandName} • ${detectedDevice.matchedProfile.modelName}",
+                        text = "Khuyên dùng: ${detectedDevice.matchedProfile.brandName} • ${detectedDevice.matchedProfile.modelName}",
                         fontSize = 13.sp,
-                        color = EqColors.TextSecondary
+                        color = c.textSecondary
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    val alreadyApplied = selectedProfileId == detectedDevice.matchedProfile.id
+                    Button(
+                        onClick = onApplyDetectedProfile,
+                        enabled = !alreadyApplied,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accent,
+                            contentColor = c.onAccent,
+                            disabledContainerColor = c.surfaceElevated,
+                            disabledContentColor = c.green
+                        ),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        val alreadyApplied = selectedProfileId == detectedDevice.matchedProfile.id
-                        Button(
-                            onClick = onApplyDetectedProfile,
-                            enabled = !alreadyApplied,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EqColors.CyanAccent,
-                                contentColor = EqColors.Obsidian,
-                                disabledContainerColor = EqColors.SurfaceDark,
-                                disabledContentColor = EqColors.EmeraldSafe
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = if (alreadyApplied) "Đang áp dụng cấu hình máy này" else "Dùng cấu hình tự động cho máy này",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        Text(
+                            text = if (alreadyApplied) "Đang áp dụng cấu hình chuẩn cho máy" else "Áp dụng cấu hình tự động cho máy này",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
         }
 
-        // Search Box
+        // iOS-style Search Bar
         item {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Tìm hãng hoặc dòng máy (vd: Samsung A54, Redmi, JBL...)", fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = EqColors.CyanAccent) },
+                placeholder = {
+                    Text("Tìm hãng, dòng máy hoặc tai nghe (AirPods, JBL, Samsung...)", fontSize = 13.sp, color = c.textTertiary)
+                },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = c.textSecondary) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = EqColors.CyanAccent,
-                    unfocusedBorderColor = EqColors.CardBorder,
-                    focusedContainerColor = EqColors.SurfaceDark,
-                    unfocusedContainerColor = EqColors.SurfaceDark,
-                    focusedTextColor = EqColors.TextPrimary,
-                    unfocusedTextColor = EqColors.TextPrimary
+                    focusedBorderColor = c.accent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = c.surface,
+                    unfocusedContainerColor = c.surface,
+                    focusedTextColor = c.textPrimary,
+                    unfocusedTextColor = c.textPrimary
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
-        // Brand Filter Chips
+        // Brand Filter Pills
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(brands) { (brandId, brandLabel) ->
                     val selected = brandId == selectedBrandId
-                    FilterChip(
-                        selected = selected,
-                        onClick = { selectedBrandId = brandId },
-                        label = { Text(brandLabel, fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = EqColors.CyanAccent,
-                            selectedLabelColor = EqColors.Obsidian,
-                            containerColor = EqColors.CardDark,
-                            labelColor = EqColors.TextSecondary
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) c.accent else c.surface)
+                            .clickable { selectedBrandId = brandId }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = brandLabel,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) c.onAccent else c.textSecondary
                         )
-                    )
+                    }
                 }
             }
+        }
+
+        item {
+            IosSectionHeader("Danh sách cấu hình (${filteredProfiles.size})")
         }
 
         items(filteredProfiles, key = { it.id }) { profile ->
@@ -186,12 +195,12 @@ fun DeviceProfilesScreen(
                     .fillMaxWidth()
                     .clickable { onSelectProfile(profile.id) },
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isSelected) EqColors.CyanDim.copy(alpha = 0.4f) else EqColors.CardDark
+                    containerColor = if (isSelected) c.accentSoft else c.surface
                 ),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(
-                    width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) EqColors.CyanAccent else EqColors.CardBorder
+                    width = if (isSelected) 1.2.dp else 0.5.dp,
+                    color = if (isSelected) c.accent else c.separator.copy(alpha = 0.6f)
                 )
             ) {
                 Row(
@@ -208,18 +217,18 @@ fun DeviceProfilesScreen(
                                 text = profile.brandName,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = EqColors.CyanAccent
+                                color = c.accent
                             )
                             val badgeColor = when (profile.speakerType) {
-                                SpeakerType.STEREO -> EqColors.EmeraldSafe
-                                SpeakerType.MONO -> EqColors.AmberWarn
-                                SpeakerType.SIGNATURE -> EqColors.CoralAccent
-                                SpeakerType.HEADPHONE -> androidx.compose.ui.graphics.Color(0xFFA78BFA)
+                                SpeakerType.STEREO -> c.green
+                                SpeakerType.MONO -> c.orange
+                                SpeakerType.SIGNATURE -> c.orange
+                                SpeakerType.HEADPHONE -> c.purple
                             }
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(badgeColor.copy(alpha = 0.16f))
+                                    .background(badgeColor.copy(alpha = 0.14f))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -234,15 +243,15 @@ fun DeviceProfilesScreen(
                         Text(
                             text = profile.modelName,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = EqColors.TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = profile.description,
                             fontSize = 12.sp,
-                            color = EqColors.TextSecondary,
+                            color = c.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -254,7 +263,7 @@ fun DeviceProfilesScreen(
                     ) {
                         MiniCurvePreview(
                             bandsDb = profile.correctionCurve,
-                            accentColor = if (isSelected) EqColors.CyanAccent else EqColors.CoralAccent,
+                            accentColor = if (isSelected) c.accent else c.orange,
                             modifier = Modifier
                                 .width(84.dp)
                                 .height(42.dp)
@@ -264,15 +273,15 @@ fun DeviceProfilesScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = null,
-                                    tint = EqColors.CyanAccent,
+                                    tint = c.accent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     text = "Đang dùng",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EqColors.CyanAccent
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.accent
                                 )
                             }
                         }
@@ -281,6 +290,6 @@ fun DeviceProfilesScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item { Spacer(modifier = Modifier.height(10.dp)) }
     }
 }

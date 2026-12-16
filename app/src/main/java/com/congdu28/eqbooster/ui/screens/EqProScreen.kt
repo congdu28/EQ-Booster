@@ -32,8 +32,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -51,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -70,7 +69,10 @@ import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
 import com.congdu28.eqbooster.ui.components.EqCurveCanvas
-import com.congdu28.eqbooster.ui.theme.EqColors
+import com.congdu28.eqbooster.ui.components.IosGroupedCard
+import com.congdu28.eqbooster.ui.components.IosLargeHeader
+import com.congdu28.eqbooster.ui.components.IosSectionHeader
+import com.congdu28.eqbooster.ui.theme.EqTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -86,6 +88,7 @@ fun EqProScreen(
     onExportShareCode: (String) -> String,
     onImportShareCode: (String) -> Boolean
 ) {
+    val c = EqTheme.colors
     val profile = settings.currentProfile()
     val activeBoostMode = BoostModesCatalog.findById(profile.boostModeId)
     val activeBrandTuning = AudioBrandTuningsCatalog.findById(profile.audioBrandTuningId)
@@ -107,48 +110,30 @@ fun EqProScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(EqColors.Obsidian),
-        contentPadding = PaddingValues(16.dp),
+            .background(c.background),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = EqColors.CardDark),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, EqColors.CardBorder)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Equalizer 10 Dải Tần",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EqColors.TextPrimary
-                            )
-                            Text(
-                                text = if (activeBrandTuning.id != "none") {
-                                    "Đang cộng hưởng hãng ${activeBrandTuning.brandName} (${(profile.audioBrandTuningIntensity * 100f).roundToInt()}%)"
-                                } else {
-                                    "Đường nét liền: Tổng hợp • Nét đứt: Tay kéo của bạn"
-                                },
-                                fontSize = 11.sp,
-                                color = if (activeBrandTuning.id != "none") EqColors.CoralAccent else EqColors.TextSecondary
-                            )
-                        }
-                    }
+            IosLargeHeader(
+                title = "EQ Pro",
+                subtitle = if (activeBrandTuning.id != "none") {
+                    "Đang cộng hưởng hãng ${activeBrandTuning.brandName} (${(profile.audioBrandTuningIntensity * 100f).roundToInt()}%)"
+                } else {
+                    "Nét liền: Tổng hợp • Nét đứt: Tay kéo của bạn"
+                }
+            )
+        }
 
+        item {
+            IosGroupedCard {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     EqCurveCanvas(
                         effectiveBandsDb = effectiveBands,
                         userBandsDb = profile.userBandGainsDb,
                         isActive = settings.isMasterEnabled
                     )
 
-                    // Action Buttons Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -156,46 +141,45 @@ fun EqProScreen(
                         OutlinedButton(
                             onClick = onResetFlat,
                             modifier = Modifier.weight(1f),
-                            border = BorderStroke(1.dp, EqColors.CardBorder),
+                            border = BorderStroke(0.8.dp, c.separator),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = EqColors.TextPrimary)
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp), tint = c.textPrimary)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Về 0 dB", fontSize = 12.sp, color = EqColors.TextPrimary)
+                            Text("Về 0 dB", fontSize = 12.sp, color = c.textPrimary)
                         }
                         OutlinedButton(
                             onClick = { showSaveDialog = true },
                             modifier = Modifier.weight(1f),
-                            border = BorderStroke(1.dp, EqColors.CyanAccent.copy(alpha = 0.6f)),
+                            border = BorderStroke(0.8.dp, c.accent.copy(alpha = 0.6f)),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = EqColors.CyanAccent)
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp), tint = c.accent)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Lưu", fontSize = 12.sp, color = EqColors.CyanAccent)
+                            Text("Lưu", fontSize = 12.sp, color = c.accent)
                         }
                         Button(
                             onClick = { showShareDialog = true },
                             modifier = Modifier.weight(1.1f),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = EqColors.CyanAccent,
-                                contentColor = EqColors.Obsidian
+                                containerColor = c.accent,
+                                contentColor = c.onAccent
                             ),
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                         ) {
-                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Chia sẻ", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Chia sẻ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
                     feedbackMessage?.let { msg ->
-                        Text(text = msg, fontSize = 12.sp, color = EqColors.EmeraldSafe)
+                        Text(text = msg, fontSize = 12.sp, color = c.green, fontWeight = FontWeight.Medium)
                     }
 
-                    // 10 Vertical Faders
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -218,22 +202,22 @@ fun EqProScreen(
 
         // L/R Balance Card
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = EqColors.CardDark),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, EqColors.CardBorder)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+            IosSectionHeader("Cân Bằng Âm Thanh")
+        }
+
+        item {
+            IosGroupedCard {
+                Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Cân Bằng Loa Trái / Phải",
+                            text = "Loa Trái / Phải",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = EqColors.TextPrimary
+                            color = c.textPrimary
                         )
                         val balPct = (profile.channelBalance * 100f).roundToInt()
                         val balText = when {
@@ -243,9 +227,9 @@ fun EqProScreen(
                         }
                         Text(
                             text = balText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = EqColors.CyanAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.accent,
                             modifier = Modifier.clickable { onBalanceChange(0f) }
                         )
                     }
@@ -254,9 +238,9 @@ fun EqProScreen(
                         onValueChange = onBalanceChange,
                         valueRange = -1f..1f,
                         colors = SliderDefaults.colors(
-                            thumbColor = EqColors.CyanAccent,
-                            activeTrackColor = EqColors.CyanAccent,
-                            inactiveTrackColor = EqColors.Obsidian
+                            thumbColor = Color.White,
+                            activeTrackColor = c.accent,
+                            inactiveTrackColor = c.surfaceElevated
                         )
                     )
                 }
@@ -265,79 +249,66 @@ fun EqProScreen(
 
         // Saved Custom Presets
         item {
-            Text(
-                text = "Preset Đã Lưu (${settings.customPresets.size})",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = EqColors.TextPrimary
-            )
+            IosSectionHeader("Preset Đã Lưu (${settings.customPresets.size})")
         }
 
         if (settings.customPresets.isEmpty()) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = EqColors.SurfaceDark),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, EqColors.CardBorder)
-                ) {
+                IosGroupedCard {
                     Text(
-                        text = "Chưa có preset cá nhân. Kéo EQ theo ý thích rồi bấm \"Lưu\" hoặc nhập mã EQB1 từ bạn bè.",
-                        fontSize = 12.sp,
-                        color = EqColors.TextSecondary,
-                        modifier = Modifier.padding(14.dp)
+                        text = "Chưa có preset cá nhân. Kéo 10 thanh EQ theo ý thích rồi bấm \"Lưu\" hoặc nhập mã EQB1 từ bạn bè.",
+                        fontSize = 13.sp,
+                        color = c.textSecondary
                     )
                 }
             }
         } else {
             items(settings.customPresets, key = { it.id }) { preset ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onApplyPreset(preset)
-                            feedbackMessage = "Đã áp dụng preset \"${preset.name}\""
-                        },
-                    colors = CardDefaults.cardColors(containerColor = EqColors.CardDark),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, EqColors.CardBorder)
+                IosGroupedCard(
+                    modifier = Modifier.clickable {
+                        onApplyPreset(preset)
+                        feedbackMessage = "Đã áp dụng preset \"${preset.name}\""
+                    },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = preset.name,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EqColors.TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Pre-amp ${EqCurveCalculator.formatDb(preset.settings.preAmpDb)} • Bass ${(preset.settings.bassBoostStrength / 10f).roundToInt()}%",
-                                fontSize = 11.sp,
-                                color = EqColors.TextSecondary
+                                fontSize = 12.sp,
+                                color = c.textSecondary
                             )
                         }
                         IconButton(onClick = { onDeletePreset(preset.id) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Xóa", tint = EqColors.TextSecondary)
+                            Icon(Icons.Filled.Delete, contentDescription = "Xóa", tint = c.textSecondary)
                         }
                     }
                 }
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        item { Spacer(modifier = Modifier.height(10.dp)) }
     }
 
     if (showSaveDialog) {
         var presetName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSaveDialog = false },
-            containerColor = EqColors.CardDark,
-            title = { Text("Lưu Preset Mới", color = EqColors.TextPrimary) },
+            containerColor = c.surface,
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Lưu Preset Mới", color = c.textPrimary) },
             text = {
                 OutlinedTextField(
                     value = presetName,
@@ -352,11 +323,12 @@ fun EqProScreen(
                         onSavePreset(presetName)
                         feedbackMessage = "Đã lưu preset mới!"
                         showSaveDialog = false
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
                 ) { Text("Lưu") }
             },
             dismissButton = {
-                TextButton(onClick = { showSaveDialog = false }) { Text("Hủy") }
+                TextButton(onClick = { showSaveDialog = false }) { Text("Hủy", color = c.textSecondary) }
             }
         )
     }
@@ -369,11 +341,12 @@ fun EqProScreen(
 
         AlertDialog(
             onDismissRequest = { showShareDialog = false },
-            containerColor = EqColors.CardDark,
-            title = { Text("Chia Sẻ / Nhập Mã Preset", color = EqColors.TextPrimary) },
+            containerColor = c.surface,
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("Chia Sẻ / Nhập Mã Preset", color = c.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("1. Xuất mã gửi qua Zalo/Messenger:", fontSize = 12.sp, color = EqColors.CyanAccent)
+                    Text("1. Xuất mã gửi qua Zalo/Messenger:", fontSize = 12.sp, color = c.accent, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = shareName,
                         onValueChange = { shareName = it },
@@ -387,10 +360,11 @@ fun EqProScreen(
                             feedbackMessage = "Đã sao chép mã Preset vào Clipboard!"
                             showShareDialog = false
                         },
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Sao Chép Mã Preset") }
 
-                    Text("2. Hoặc dán mã EQB1:... nhận từ bạn bè:", fontSize = 12.sp, color = EqColors.CoralAccent)
+                    Text("2. Hoặc dán mã EQB1:... nhận từ bạn bè:", fontSize = 12.sp, color = c.orange, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = importCode,
                         onValueChange = {
@@ -401,7 +375,7 @@ fun EqProScreen(
                         maxLines = 3
                     )
                     importError?.let {
-                        Text(it, fontSize = 11.sp, color = EqColors.RedDanger)
+                        Text(it, fontSize = 11.sp, color = c.red)
                     }
                 }
             },
@@ -414,11 +388,12 @@ fun EqProScreen(
                         } else {
                             importError = "Mã preset không hợp lệ. Hãy kiểm tra lại chuỗi EQB1:..."
                         }
-                    }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent)
                 ) { Text("Nhập Mã") }
             },
             dismissButton = {
-                TextButton(onClick = { showShareDialog = false }) { Text("Đóng") }
+                TextButton(onClick = { showShareDialog = false }) { Text("Đóng", color = c.textSecondary) }
             }
         )
     }
@@ -430,6 +405,7 @@ private fun VerticalEqBandFader(
     gainDb: Float,
     onGainChange: (Float) -> Unit
 ) {
+    val c = EqTheme.colors
     val roundedDb = (gainDb * 2f).roundToInt() / 2f
     var trackHeightPx by remember { mutableFloatStateOf(1f) }
     var currentGain by remember(gainDb) { mutableFloatStateOf(gainDb) }
@@ -442,11 +418,11 @@ private fun VerticalEqBandFader(
         Text(
             text = if (roundedDb > 0f) "+${roundedDb.toInt()}" else "${roundedDb.toInt()}",
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             color = when {
-                roundedDb > 0.2f -> EqColors.CyanAccent
-                roundedDb < -0.2f -> EqColors.CoralAccent
-                else -> EqColors.TextSecondary
+                roundedDb > 0.2f -> c.accent
+                roundedDb < -0.2f -> c.orange
+                else -> c.textSecondary
             }
         )
 
@@ -454,9 +430,9 @@ private fun VerticalEqBandFader(
             modifier = Modifier
                 .width(34.dp)
                 .height(176.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(EqColors.Obsidian)
-                .border(1.dp, EqColors.CardBorder, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(c.canvasBackground)
+                .border(0.8.dp, c.separator.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
                 .onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
@@ -477,26 +453,24 @@ private fun VerticalEqBandFader(
                     .fillMaxWidth()
                     .fillMaxHeight(fraction)
                     .background(
-                        if (gainDb >= 0f) EqColors.CyanAccent.copy(alpha = 0.28f)
-                        else EqColors.CoralAccent.copy(alpha = 0.22f)
+                        if (gainDb >= 0f) c.accent.copy(alpha = 0.24f)
+                        else c.orange.copy(alpha = 0.22f)
                     )
             )
-            // Center 0 dB line
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .background(EqColors.CardBorder)
+                    .height(0.8.dp)
+                    .background(c.separator)
             )
-            // Thumb indicator
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = ((1f - fraction) * 154f).dp)
                     .size(width = 24.dp, height = 10.dp)
                     .clip(CircleShape)
-                    .background(if (gainDb >= 0f) EqColors.CyanAccent else EqColors.CoralAccent)
+                    .background(if (gainDb >= 0f) c.accent else c.orange)
             )
         }
 
@@ -504,7 +478,7 @@ private fun VerticalEqBandFader(
             text = freqLabel,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            color = EqColors.TextSecondary
+            color = c.textSecondary
         )
     }
 }

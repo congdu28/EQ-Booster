@@ -2,6 +2,7 @@ package com.congdu28.eqbooster
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.congdu28.eqbooster.audio.EqForegroundService
 import com.congdu28.eqbooster.audio.HardwareAudioInspector
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
@@ -19,9 +20,14 @@ import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import com.congdu28.eqbooster.model.SessionMode
+import com.congdu28.eqbooster.model.ThemeMode
+import com.congdu28.eqbooster.update.AppUpdater
+import com.congdu28.eqbooster.update.UpdateReleaseInfo
+import com.congdu28.eqbooster.update.UpdateState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class EqViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
@@ -38,6 +44,120 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         HardwareAudioInspector.inspect(appContext, repository.settings.value.activeOutputRoute)
     )
     val hardwareInfo: StateFlow<HardwareAudioInfo> = _hardwareInfo.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
+    init {
+        checkForUpdates(silent = true)
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_updateState.value is UpdateState.Downloading || _updateState.value is UpdateState.Checking) {
+            if (!silent) _showUpdateDialog.value = true
+            return
+        }
+        viewModelScope.launch {
+            if (!silent) {
+                _updateState.value = UpdateState.Checking
+                _showUpdateDialog.value = true
+            }
+            val result = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
+            result.onSuccess { info ->
+                if (info != null && info.isUpdateAvailable) {
+                    _updateState.value = UpdateState.Available(info)
+                    if (silent) {
+                        AppUpdater.postUpdateNotification(appContext, info)
+                    }
+                } else if (!silent) {
+                    _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
+                }
+            }.onFailure { err ->
+                if (!silent) {
+                    _updateState.value = UpdateState.Error(
+                        "Không thể kiểm tra bản mới: ${err.message ?: "Kiểm tra lại kết nối mạng"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        if (_updateState.value is UpdateState.Idle) {
+            checkForUpdates(silent = false)
+        } else {
+            _showUpdateDialog.value = true
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
+    }
+
+    fun startUpdateDownload(info: UpdateReleaseInfo) {
+        if (_updateState.value is UpdateState.Downloading) return
+        _showUpdateDialog.value = true
+        viewModelScope.launch {
+            _updateState.value = UpdateState.Downloading(
+                info = info,
+                downloadedBytes = 0L,
+                totalBytes = info.apkSizeBytes,
+                progressFraction = 0f
+            )
+            val result = AppUpdater.downloadApk(appContext, info) { downloaded, total ->
+                val fraction = if (total > 0L) downloaded.toFloat() / total.toFloat() else 0f
+                _updateState.value = UpdateState.Downloading(
+                    info = info,
+                    downloadedBytes = downloaded,
+                    totalBytes = total,
+                    progressFraction = fraction
+                )
+            }
+            result.onSuccess { apkFile ->
+                val needsPermission = !AppUpdater.canRequestPackageInstalls(appContext)
+                _updateState.value = UpdateState.ReadyToInstall(
+                    info = info,
+                    apkFile = apkFile,
+                    needsInstallPermission = needsPermission
+                )
+                if (!needsPermission) {
+                    AppUpdater.launchApkInstall(appContext, apkFile)
+                }
+            }.onFailure { err ->
+                _updateState.value = UpdateState.Error(
+                    err.message ?: "Tải xuống bản cập nhật thất bại."
+                )
+            }
+        }
+    }
+
+    fun triggerInstallApk() {
+        val current = _updateState.value as? UpdateState.ReadyToInstall ?: return
+        if (!AppUpdater.canRequestPackageInstalls(appContext)) {
+            _updateState.value = current.copy(needsInstallPermission = true)
+            openInstallPermissionSettings()
+            return
+        }
+        AppUpdater.launchApkInstall(appContext, current.apkFile)
+    }
+
+    fun openInstallPermissionSettings() {
+        runCatching {
+            appContext.startActivity(AppUpdater.createUnknownSourcesIntent(appContext))
+        }
+    }
+
+    fun recheckInstallPermission() {
+        val current = _updateState.value as? UpdateState.ReadyToInstall ?: return
+        val canInstall = AppUpdater.canRequestPackageInstalls(appContext)
+        if (current.needsInstallPermission && canInstall) {
+            _updateState.value = current.copy(needsInstallPermission = false)
+            AppUpdater.launchApkInstall(appContext, current.apkFile)
+        }
+    }
 
     fun refreshHardwareInfo() {
         val route = repository.settings.value.activeOutputRoute
@@ -80,6 +200,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     fun setAudioBrandTuning(tuningId: String) = repository.setAudioBrandTuning(tuningId)
     fun setAudioBrandTuningIntensity(intensity: Float) = repository.setAudioBrandTuningIntensity(intensity)
     fun setChipsetOptimizationEnabled(enabled: Boolean) = repository.setChipsetOptimizationEnabled(enabled)
+    fun setThemeMode(mode: ThemeMode) = repository.setThemeMode(mode)
 
     fun setPreAmpDb(db: Float) = repository.setPreAmpDb(db)
     fun setBassBoostStrength(strength: Int) = repository.setBassBoostStrength(strength)

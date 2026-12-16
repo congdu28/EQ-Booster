@@ -47,6 +47,12 @@ enum class OutputRoute(val label: String) {
     USB_AUDIO("USB / DAC")
 }
 
+enum class ThemeMode(val label: String) {
+    SYSTEM("Theo hệ thống"),
+    LIGHT("Sáng"),
+    DARK("Tối")
+}
+
 enum class SpeakerType(val label: String) {
     STEREO("Loa kép Stereo"),
     MONO("Loa đơn Mono"),
@@ -163,6 +169,7 @@ data class AppSettings(
     val autoSwitchByOutput: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val chipsetOptimizationEnabled: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val activeOutputRoute: OutputRoute = OutputRoute.SPEAKER,
     val profilesByOutput: Map<OutputRoute, EqProfileSettings> = defaultProfilesMap(),
     val customPresets: List<CustomPreset> = emptyList()

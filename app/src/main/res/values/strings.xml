@@ -2,4 +2,6 @@
     <string name="app_name">EQ Booster</string>
     <string name="notification_channel_name">EQ Booster Audio Engine</string>
     <string name="notification_channel_desc">Giữ bộ xử lý âm thanh EQ chạy ổn định cho mọi ứng dụng</string>
+    <string name="update_channel_name">Cập nhật EQ Booster</string>
+    <string name="update_channel_desc">Thông báo khi có phiên bản EQ Booster mới trên GitHub</string>
 </resources>

@@ -1,8 +1,8 @@
 <resources>
     <style name="Theme.EQBooster" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/obsidian</item>
-        <item name="android:statusBarColor">@color/obsidian</item>
-        <item name="android:navigationBarColor">@color/obsidian</item>
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>

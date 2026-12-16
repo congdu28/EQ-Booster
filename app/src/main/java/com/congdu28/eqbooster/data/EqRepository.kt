@@ -13,6 +13,7 @@ import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.SessionMode
+import com.congdu28.eqbooster.model.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +54,10 @@ class EqRepository private constructor(context: Context) {
 
     fun setChipsetOptimizationEnabled(enabled: Boolean) {
         updateSettings { it.copy(chipsetOptimizationEnabled = enabled) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        updateSettings { it.copy(themeMode = mode) }
     }
 
     fun setAudioBrandTuning(tuningId: String) {
@@ -240,6 +245,7 @@ class EqRepository private constructor(context: Context) {
                 autoSwitchByOutput = obj.optBoolean("autoSwitchByOutput", true),
                 autoStartOnBoot = obj.optBoolean("autoStartOnBoot", false),
                 chipsetOptimizationEnabled = obj.optBoolean("chipsetOptimizationEnabled", true),
+                themeMode = parseEnum(obj.optString("themeMode"), ThemeMode.SYSTEM),
                 activeOutputRoute = parseEnum(obj.optString("activeOutputRoute"), OutputRoute.SPEAKER),
                 profilesByOutput = map,
                 customPresets = presets
@@ -274,6 +280,7 @@ class EqRepository private constructor(context: Context) {
             put("autoSwitchByOutput", settings.autoSwitchByOutput)
             put("autoStartOnBoot", settings.autoStartOnBoot)
             put("chipsetOptimizationEnabled", settings.chipsetOptimizationEnabled)
+            put("themeMode", settings.themeMode.name)
             put("activeOutputRoute", settings.activeOutputRoute.name)
             put("profilesByOutput", profilesObj)
             put("customPresets", presetsArr)
