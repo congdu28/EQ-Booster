@@ -9,7 +9,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.congdu28.eqbooster.R
 import com.congdu28.eqbooster.data.EqRepository
-import com.congdu28.eqbooster.model.BoostModesCatalog
+import com.congdu28.eqbooster.model.AudioBrandTuningsCatalog
 
 class EqQuickSettingsTileService : TileService() {
 
@@ -36,12 +36,12 @@ class EqQuickSettingsTileService : TileService() {
         val tile = qsTile ?: return
         val settings = EqRepository.getInstance(this).settings.value
         val activeProfile = settings.currentProfile()
-        val boostMode = BoostModesCatalog.findById(activeProfile.boostModeId)
+        val brandTuning = AudioBrandTuningsCatalog.findById(activeProfile.audioBrandTuningId)
 
         tile.state = if (settings.isMasterEnabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.qs_tile_label)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (settings.isMasterEnabled) boostMode.title else "Đang tắt"
+            tile.subtitle = if (settings.isMasterEnabled) brandTuning.brandName else "Đang tắt"
         }
         runCatching { tile.updateTile() }
     }

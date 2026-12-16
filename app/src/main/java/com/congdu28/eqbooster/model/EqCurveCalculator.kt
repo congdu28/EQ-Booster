@@ -118,6 +118,7 @@ object EqCurveCalculator {
             put("d", settings.deviceProfileId)
             put("bt", settings.audioBrandTuningId)
             put("bi", (settings.audioBrandTuningIntensity * 100f).roundToInt() / 100.0)
+            put("meq", settings.manualEqEnabled)
             put("p", (settings.preAmpDb * 10f).roundToInt() / 10.0)
             put("b", settings.bassBoostStrength)
             put("tr", settings.trebleBoostStrength)
@@ -159,6 +160,7 @@ object EqCurveCalculator {
                 deviceProfileId = json.optString("d", "universal_stereo"),
                 audioBrandTuningId = json.optString("bt", "none"),
                 audioBrandTuningIntensity = json.optDouble("bi", 1.0).toFloat().coerceIn(0f, 1f),
+                manualEqEnabled = json.optBoolean("meq", true),
                 preAmpDb = json.optDouble("p", 0.0).toFloat().coerceIn(-6f, 12f),
                 userBandGainsDb = bands,
                 bassBoostStrength = json.optInt("b", 0).coerceIn(0, 1000),

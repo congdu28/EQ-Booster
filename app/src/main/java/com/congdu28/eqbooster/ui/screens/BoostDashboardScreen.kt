@@ -1,8 +1,5 @@
 package com.congdu28.eqbooster.ui.screens
 
-import android.content.Intent
-import android.media.audiofx.AudioEffect
-import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -56,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.congdu28.eqbooster.audio.SystemAudioSettingsLauncher
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.model.AppSettings
 import com.congdu28.eqbooster.model.AudioBrandTuning
@@ -63,6 +61,7 @@ import com.congdu28.eqbooster.model.AudioBrandTuningsCatalog
 import com.congdu28.eqbooster.model.BoostMode
 import com.congdu28.eqbooster.model.BoostModesCatalog
 import com.congdu28.eqbooster.model.DeviceProfile
+import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
@@ -126,7 +125,7 @@ fun BoostDashboardScreen(
         EqCurveCalculator.computeEffectiveBands(
             deviceCurve = activeDeviceProfile.correctionCurve,
             boostOffsets = activeBoostMode.bandOffsetsDb,
-            userBands = profile.userBandGainsDb,
+            userBands = if (profile.manualEqEnabled) profile.userBandGainsDb else List(EQ_BAND_COUNT) { 0f },
             bassStrength = profile.bassBoostStrength,
             trebleStrength = profile.trebleBoostStrength,
             brandTuningOffsets = activeBrandTuning.bandOffsetsDb,
@@ -135,6 +134,7 @@ fun BoostDashboardScreen(
         )
     }
     var holdingCompare by remember { mutableStateOf(false) }
+    var audioSettingsHint by remember { mutableStateOf<String?>(null) }
     val selectedBrandIndex = audioBrandTunings.indexOfFirst { it.id == profile.audioBrandTuningId }
     var showAllBrands by remember(profile.audioBrandTuningId) {
         mutableStateOf(selectedBrandIndex >= 8)
@@ -225,26 +225,23 @@ fun BoostDashboardScreen(
                             label = "Mở Âm Thanh Máy",
                             isPrimary = false,
                             onClick = {
-                                val launched = runCatching {
-                                    context.startActivity(
-                                        Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }.isSuccess
-                                if (!launched) {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_SOUND_SETTINGS)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
-                                }
+                                val res = SystemAudioSettingsLauncher.openSystemAudioEffects(context)
+                                audioSettingsHint = res.guidanceMessage
                             }
                         )
                         IosActionButton(
                             label = "Đã tắt, ẩn gợi ý",
                             isPrimary = true,
                             onClick = onDismissConflictTip
+                        )
+                    }
+
+                    audioSettingsHint?.let { hint ->
+                        Text(
+                            text = hint,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = c.accent
                         )
                     }
                 }

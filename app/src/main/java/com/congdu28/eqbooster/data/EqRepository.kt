@@ -145,6 +145,19 @@ class EqRepository private constructor(context: Context) {
         }
     }
 
+    fun setManualEqEnabled(enabled: Boolean) {
+        updateCurrentProfile { it.copy(manualEqEnabled = enabled) }
+    }
+
+    fun setUserBands(bandsDb: List<Float>) {
+        updateCurrentProfile { current ->
+            val sanitized = List(EQ_BAND_COUNT) { idx ->
+                bandsDb.getOrElse(idx) { 0f }.coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+            }
+            current.copy(userBandGainsDb = sanitized)
+        }
+    }
+
     fun resetUserBandsFlat() {
         updateCurrentProfile { current ->
             current.copy(userBandGainsDb = List(EQ_BAND_COUNT) { 0f })
@@ -309,6 +322,7 @@ class EqRepository private constructor(context: Context) {
             put("deviceProfileId", profile.deviceProfileId)
             put("audioBrandTuningId", profile.audioBrandTuningId)
             put("audioBrandTuningIntensity", profile.audioBrandTuningIntensity.toDouble())
+            put("manualEqEnabled", profile.manualEqEnabled)
             put("preAmpDb", profile.preAmpDb.toDouble())
             put("userBandGainsDb", bandsArr)
             put("bassBoostStrength", profile.bassBoostStrength)
@@ -329,8 +343,9 @@ class EqRepository private constructor(context: Context) {
         return EqProfileSettings(
             boostModeId = obj.optString("boostModeId", "balanced"),
             deviceProfileId = obj.optString("deviceProfileId", detectedDevice.matchedProfile.id),
-            audioBrandTuningId = obj.optString("audioBrandTuningId", "none"),
+            audioBrandTuningId = obj.optString("audioBrandTuningId", "bose"),
             audioBrandTuningIntensity = obj.optDouble("audioBrandTuningIntensity", 1.0).toFloat().coerceIn(0f, 1f),
+            manualEqEnabled = obj.optBoolean("manualEqEnabled", true),
             preAmpDb = obj.optDouble("preAmpDb", 0.0).toFloat().coerceIn(-6f, 12f),
             userBandGainsDb = bands,
             bassBoostStrength = obj.optInt("bassBoostStrength", 0).coerceIn(0, 1000),

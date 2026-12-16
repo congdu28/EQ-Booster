@@ -187,8 +187,7 @@ class EqForegroundService : Service() {
         publishRuntimeState(snapshot)
         updateNotification(
             isMasterEnabled = settings.isMasterEnabled,
-            boostTitle = boostMode.title,
-            brandTitle = if (brandTuning.id == "none") "" else " • ${brandTuning.brandName}",
+            brandTitle = brandTuning.brandName,
             deviceModelTitle = deviceProfile.modelName
         )
         EqQuickSettingsTileService.requestSync(this)
@@ -224,8 +223,7 @@ class EqForegroundService : Service() {
         val brandTuning = AudioBrandTuningsCatalog.findById(profile.audioBrandTuningId)
         val notification = buildNotification(
             isMasterEnabled = repository.settings.value.isMasterEnabled,
-            boostTitle = BoostModesCatalog.findById(profile.boostModeId).title,
-            brandTitle = if (brandTuning.id == "none") "" else " • ${brandTuning.brandName}",
+            brandTitle = brandTuning.brandName,
             deviceModelTitle = DeviceProfileCatalog.findById(
                 repository.deviceProfiles,
                 profile.deviceProfileId
@@ -244,24 +242,22 @@ class EqForegroundService : Service() {
 
     private fun updateNotification(
         isMasterEnabled: Boolean,
-        boostTitle: String,
         brandTitle: String,
         deviceModelTitle: String
     ) {
-        val key = "$isMasterEnabled|$boostTitle|$brandTitle|$deviceModelTitle|${currentRouteSnapshot.route}|${currentRouteSnapshot.deviceName}"
+        val key = "$isMasterEnabled|$brandTitle|$deviceModelTitle|${currentRouteSnapshot.route}|${currentRouteSnapshot.deviceName}"
         if (key == lastNotificationKey) return
         lastNotificationKey = key
 
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(
             NOTIFICATION_ID,
-            buildNotification(isMasterEnabled, boostTitle, brandTitle, deviceModelTitle)
+            buildNotification(isMasterEnabled, brandTitle, deviceModelTitle)
         )
     }
 
     private fun buildNotification(
         isMasterEnabled: Boolean,
-        boostTitle: String,
         brandTitle: String,
         deviceModelTitle: String
     ): Notification {
@@ -287,9 +283,9 @@ class EqForegroundService : Service() {
         )
 
         val title = if (isMasterEnabled) {
-            "EQ Booster • $boostTitle$brandTitle"
+            "EQ Booster • $brandTitle"
         } else {
-            "EQ Booster đang tạm tắt"
+            "EQ Booster • Đang tạm tắt"
         }
         val subtitle = "${currentRouteSnapshot.route.label}: ${currentRouteSnapshot.deviceName} • $deviceModelTitle"
 

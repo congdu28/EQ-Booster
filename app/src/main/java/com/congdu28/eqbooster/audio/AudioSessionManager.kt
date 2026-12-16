@@ -159,10 +159,16 @@ class AudioSessionManager {
         val recommendedPreAmp = lastDeviceProfile?.recommendedPreAmpDb ?: 0f
         val isSpeakerRoute = lastOutputRoute == OutputRoute.SPEAKER
 
+        val effectiveUserBands = if (lastProfile.manualEqEnabled) {
+            lastProfile.userBandGainsDb
+        } else {
+            List(EQ_BAND_COUNT) { 0f }
+        }
+
         val effectiveBands = EqCurveCalculator.computeEffectiveBands(
             deviceCurve = deviceCurve,
             boostOffsets = boostOffsets,
-            userBands = lastProfile.userBandGainsDb,
+            userBands = effectiveUserBands,
             bassStrength = lastProfile.bassBoostStrength,
             trebleStrength = lastProfile.trebleBoostStrength,
             brandTuningOffsets = brandOffsets,

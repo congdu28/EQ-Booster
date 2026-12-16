@@ -213,6 +213,8 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     fun setLimiterEnabled(enabled: Boolean) = repository.setLimiterEnabled(enabled)
     fun setChannelBalance(balance: Float) = repository.setChannelBalance(balance)
     fun setUserBandGain(index: Int, gainDb: Float) = repository.setUserBandGain(index, gainDb)
+    fun setManualEqEnabled(enabled: Boolean) = repository.setManualEqEnabled(enabled)
+    fun setUserBands(bandsDb: List<Float>) = repository.setUserBands(bandsDb)
     fun resetUserBandsFlat() = repository.resetUserBandsFlat()
 
     fun setEngineMode(mode: EngineMode) = repository.setEngineMode(mode)

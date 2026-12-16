@@ -103,4 +103,39 @@ class DeviceDetectorTest {
         )
         assertEquals("realme", realmeNeo.matchedProfile.brandId)
     }
+
+    @Test
+    fun resolvesExactMarketingNamesForModelCodesAndSysprops() {
+        val profiles = loadCatalog()
+        val xiaomi17Ultra = DeviceDetector.detectBestProfile(
+            manufacturer = "Xiaomi",
+            brand = "Xiaomi",
+            model = "2512BPNDAC",
+            device = "nezha",
+            profiles = profiles
+        )
+        assertEquals("Xiaomi 17 Ultra", xiaomi17Ultra.displayName)
+        assertEquals("xiaomi_flagship", xiaomi17Ultra.matchedProfile.id)
+        assertTrue(xiaomi17Ultra.isExactMatch)
+
+        val galaxyS24Ultra = DeviceDetector.detectBestProfile(
+            manufacturer = "samsung",
+            brand = "samsung",
+            model = "SM-S928B",
+            device = "e3q",
+            profiles = profiles
+        )
+        assertEquals("Samsung Galaxy S24 Ultra", galaxyS24Ultra.displayName)
+        assertEquals("samsung_s_series", galaxyS24Ultra.matchedProfile.id)
+
+        val futureXiaomi = DeviceDetector.detectBestProfile(
+            manufacturer = "Xiaomi",
+            brand = "Xiaomi",
+            model = "2612BPNXXX",
+            device = "future",
+            profiles = profiles,
+            marketNameProp = "Xiaomi 18 Ultra"
+        )
+        assertEquals("Xiaomi 18 Ultra", futureXiaomi.displayName)
+    }
 }

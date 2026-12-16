@@ -1,11 +1,13 @@
 package com.congdu28.eqbooster
 
+import com.congdu28.eqbooster.model.AppSettings
 import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.EqProfileSettings
 import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -99,6 +101,7 @@ class EqCurveCalculatorTest {
             deviceProfileId = "samsung_s_series",
             audioBrandTuningId = "harman_kardon",
             audioBrandTuningIntensity = 0.75f,
+            manualEqEnabled = false,
             preAmpDb = 2.5f,
             userBandGainsDb = listOf(3f, 2f, 1f, 0f, -1f, 0f, 1.5f, 2f, 2.5f, 1f),
             bassBoostStrength = 600,
@@ -120,6 +123,7 @@ class EqCurveCalculatorTest {
         assertEquals("samsung_s_series", decoded.second.deviceProfileId)
         assertEquals("harman_kardon", decoded.second.audioBrandTuningId)
         assertEquals(0.75f, decoded.second.audioBrandTuningIntensity, 0.02f)
+        assertFalse(decoded.second.manualEqEnabled)
         assertEquals(600, decoded.second.bassBoostStrength)
         assertEquals(350, decoded.second.trebleBoostStrength)
         assertEquals(3.0f, decoded.second.userBandGainsDb[0], 0.05f)
@@ -132,8 +136,21 @@ class EqCurveCalculatorTest {
         assertEquals("none", decodedLegacy!!.second.audioBrandTuningId)
         assertEquals(1.0f, decodedLegacy.second.audioBrandTuningIntensity, 0.001f)
         assertEquals(0, decodedLegacy.second.trebleBoostStrength)
+        assertTrue(decodedLegacy.second.manualEqEnabled)
 
         assertNull(EqCurveCalculator.decodeShareCode("INVALID_CODE"))
         assertNull(EqCurveCalculator.decodeShareCode("EQB1:!!!not-base64!!!"))
+    }
+
+    @Test
+    fun defaultProfiles_useBoseTuningAndLimiterEnabled() {
+        val defaultMap = AppSettings.defaultProfilesMap("xiaomi_flagship")
+        assertTrue(defaultMap.isNotEmpty())
+        defaultMap.values.forEach { profile ->
+            assertEquals("bose", profile.audioBrandTuningId)
+            assertEquals(1.0f, profile.audioBrandTuningIntensity, 0.001f)
+            assertTrue(profile.limiterEnabled)
+            assertTrue(profile.manualEqEnabled)
+        }
     }
 }

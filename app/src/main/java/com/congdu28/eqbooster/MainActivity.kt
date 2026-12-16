@@ -174,8 +174,11 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                 2 -> EqProScreen(
                     settings = settings,
                     activeDeviceProfile = activeDeviceProfile,
+                    onToggleMaster = viewModel::toggleMaster,
+                    onManualEqToggle = viewModel::setManualEqEnabled,
                     onBandChange = viewModel::setUserBandGain,
                     onResetFlat = viewModel::resetUserBandsFlat,
+                    onRestoreBands = viewModel::setUserBands,
                     onBalanceChange = viewModel::setChannelBalance,
                     onSavePreset = viewModel::saveCurrentAsPreset,
                     onApplyPreset = viewModel::applyCustomPreset,

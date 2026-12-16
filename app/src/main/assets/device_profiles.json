@@ -77,7 +77,7 @@
     "brandName": "Xiaomi / Redmi / POCO",
     "modelName": "Xiaomi Flagship (Harman / Leica)",
     "speakerType": "STEREO",
-    "matchKeywords": ["xiaomi 12", "xiaomi 13", "xiaomi 14", "xiaomi 15", "mi 11", "221", "231", "241", "ultra"],
+    "matchKeywords": ["xiaomi 12", "xiaomi 13", "xiaomi 14", "xiaomi 15", "xiaomi 16", "xiaomi 17", "mi 11", "221", "231", "241", "2501", "2509", "2512", "ultra"],
     "description": "Tối ưu loa kép Harman Kardon trên Xiaomi cao cấp: bass sâu gọn, treble tơi sáng.",
     "correctionCurve": [1.5, 2.2, 1.2, 0.0, -0.5, 0.2, 0.8, 1.5, 2.0, 1.5],
     "recommendedPreAmpDb": 1.5,

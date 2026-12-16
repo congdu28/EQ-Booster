@@ -1,7 +1,6 @@
 package com.congdu28.eqbooster.ui.screens
 
 import android.content.Intent
-import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -53,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.congdu28.eqbooster.BuildConfig
 import com.congdu28.eqbooster.audio.EqQuickSettingsTileService
+import com.congdu28.eqbooster.audio.SystemAudioSettingsLauncher
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.model.AppSettings
 import com.congdu28.eqbooster.model.EngineMode
@@ -105,6 +105,7 @@ fun SettingsScreen(
     var expandedKey by rememberSaveable { mutableStateOf("hardware") }
     var showEffectsList by remember { mutableStateOf(false) }
     var tileFeedback by remember { mutableStateOf<String?>(null) }
+    var audioSettingsHint by remember { mutableStateOf<String?>(null) }
 
     fun toggleSection(key: String) {
         expandedKey = if (expandedKey == key) "" else key
@@ -394,20 +395,8 @@ fun SettingsScreen(
                                     label = "Mở Bộ Hiệu Ứng Gốc",
                                     isPrimary = false,
                                     onClick = {
-                                        val launched = runCatching {
-                                            context.startActivity(
-                                                Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
-                                        }.isSuccess
-                                        if (!launched) {
-                                            runCatching {
-                                                context.startActivity(
-                                                    Intent(Settings.ACTION_SOUND_SETTINGS)
-                                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                )
-                                            }
-                                        }
+                                        val res = SystemAudioSettingsLauncher.openSystemAudioEffects(context)
+                                        audioSettingsHint = res.guidanceMessage
                                     }
                                 )
                                 if (settings.eqConflictTipDismissed) {
@@ -417,6 +406,14 @@ fun SettingsScreen(
                                         onClick = onResetConflictTip
                                     )
                                 }
+                            }
+                            audioSettingsHint?.let { hint ->
+                                Text(
+                                    text = hint,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = c.accent
+                                )
                             }
                         }
 
@@ -650,7 +647,14 @@ fun SettingsScreen(
                     onToggle = { toggleSection("diagnostics") }
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("Thiết bị: ${detectedDevice.displayName} • Android SDK ${Build.VERSION.SDK_INT}", fontSize = 12.sp, color = c.textSecondary, style = tabular)
+                        val modelSuffix = if (detectedDevice.model.isNotBlank() &&
+                            !detectedDevice.displayName.contains(detectedDevice.model, ignoreCase = true)
+                        ) {
+                            " (${detectedDevice.model})"
+                        } else {
+                            ""
+                        }
+                        Text("Thiết bị: ${detectedDevice.displayName}$modelSuffix • Android SDK ${Build.VERSION.SDK_INT}", fontSize = 12.sp, color = c.textSecondary, style = tabular)
                         Text("Board/Platform: ${hardwareInfo.hardwareBoard.ifBlank { "Không rõ" }}", fontSize = 12.sp, color = c.textSecondary)
                         Text("Engine đang chạy: ${runtimeState.activeEngineLabel}", fontSize = 12.sp, color = c.textSecondary)
                         Text(

@@ -9,6 +9,31 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <queries>
+        <intent>
+            <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SOUND_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="miui.intent.action.SOUND_EFFECT" />
+        </intent>
+        <package android:name="com.miui.misound" />
+        <package android:name="com.xiaomi.misound" />
+        <package android:name="com.sec.android.app.soundalive" />
+        <package android:name="com.dolby.daxappui" />
+        <package android:name="com.dolby.daxappui2" />
+        <package android:name="com.oplus.audio.effectcenter" />
+        <package android:name="com.heytap.audio.effect" />
+        <package android:name="com.vivo.audiofx" />
+        <package android:name="com.iqoo.audiofx" />
+        <package android:name="com.huawei.audioengine" />
+        <package android:name="com.hihonor.audioengine" />
+        <package android:name="com.dirac.acs" />
+        <package android:name="com.android.musicfx" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
