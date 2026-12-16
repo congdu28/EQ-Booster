@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,14 +60,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.congdu28.eqbooster.R
 import com.congdu28.eqbooster.ui.theme.EqTheme
 import com.congdu28.eqbooster.update.AppUpdater
 import com.congdu28.eqbooster.update.UpdateReleaseInfo
@@ -111,9 +115,28 @@ fun Modifier.iosPressable(
 }
 
 @Composable
+fun AppBrandLogo(
+    size: Dp = 40.dp,
+    cornerRadius: Dp = 11.dp,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    Image(
+        painter = painterResource(id = R.drawable.app_brand_logo),
+        contentDescription = "EQ Booster Logo",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
+            .border(0.75.dp, c.separator, RoundedCornerShape(cornerRadius))
+    )
+}
+
+@Composable
 fun IosLargeHeader(
     title: String,
     subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
     val c = EqTheme.colors
@@ -124,10 +147,15 @@ fun IosLargeHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (leading != null) {
+            Box(modifier = Modifier.padding(end = 12.dp)) {
+                leading()
+            }
+        }
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
-                fontSize = 28.sp,
+                fontSize = 27.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.6).sp,
                 color = c.textPrimary,
@@ -154,16 +182,39 @@ fun IosLargeHeader(
 @Composable
 fun IosSectionHeader(
     title: String,
+    trailingText: String? = null,
     modifier: Modifier = Modifier
 ) {
-    Text(
-        text = title.uppercase(),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = EqTheme.colors.textSecondary,
-        modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-    )
+    val c = EqTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title.uppercase(),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+            color = c.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (!trailingText.isNullOrBlank()) {
+            Text(
+                text = trailingText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+    }
 }
 
 @Composable
@@ -688,7 +739,13 @@ fun AppUpdateDialog(
                 is UpdateState.Error -> "Không kiểm tra được cập nhật"
                 UpdateState.Idle -> "Cập nhật EQ Booster"
             }
-            Text(titleText, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AppBrandLogo(size = 32.dp, cornerRadius = 8.dp)
+                Text(titleText, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
+            }
         },
         text = {
             Column(

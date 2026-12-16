@@ -1,5 +1,8 @@
 package com.congdu28.eqbooster.ui.screens
 
+import android.content.Intent
+import android.media.audiofx.AudioEffect
+import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -28,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -42,8 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +67,13 @@ import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
+import com.congdu28.eqbooster.ui.components.AppBrandLogo
 import com.congdu28.eqbooster.ui.components.AudioBrandIcon
 import com.congdu28.eqbooster.ui.components.AudioSpectrumBadge
 import com.congdu28.eqbooster.ui.components.BoostModeIcon
+import com.congdu28.eqbooster.ui.components.DeviceBrandIcon
 import com.congdu28.eqbooster.ui.components.EqCurveCanvas
+import com.congdu28.eqbooster.ui.components.IosActionButton
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
 import com.congdu28.eqbooster.ui.components.IosHairlineDivider
 import com.congdu28.eqbooster.ui.components.IosLargeHeader
@@ -72,6 +81,7 @@ import com.congdu28.eqbooster.ui.components.IosSectionHeader
 import com.congdu28.eqbooster.ui.components.IosStatusPill
 import com.congdu28.eqbooster.ui.components.IosThinSlider
 import com.congdu28.eqbooster.ui.components.IosToggleSwitch
+import com.congdu28.eqbooster.ui.components.SettingsCategoryIcon
 import com.congdu28.eqbooster.ui.components.iosPressable
 import com.congdu28.eqbooster.ui.theme.EqTheme
 import com.congdu28.eqbooster.update.UpdateState
@@ -100,9 +110,11 @@ fun BoostDashboardScreen(
     onLoudnessChange: (Int) -> Unit,
     onVirtualizerChange: (Int) -> Unit,
     onLimiterToggle: (Boolean) -> Unit,
-    onOpenDeviceTab: () -> Unit
+    onOpenDeviceTab: () -> Unit,
+    onDismissConflictTip: () -> Unit
 ) {
     val c = EqTheme.colors
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val tabular = remember { TextStyle(fontFeatureSettings = "tnum") }
 
@@ -144,11 +156,14 @@ fun BoostDashboardScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Apple iOS Large Header + iOS Toggle Switch
+        // Apple iOS Large Header + App Brand Logo + iOS Toggle Switch
         item {
             IosLargeHeader(
                 title = "EQ Booster",
                 subtitle = if (holdingCompare) "Đang nghe âm gốc (A/B)" else runtimeState.statusMessage,
+                leading = {
+                    AppBrandLogo(size = 42.dp, cornerRadius = 11.dp)
+                },
                 trailing = {
                     IosToggleSwitch(
                         checked = settings.isMasterEnabled,
@@ -156,6 +171,84 @@ fun BoostDashboardScreen(
                     )
                 }
             )
+        }
+
+        // EQ Conflict Prevention Advisory Card
+        if (!settings.eqConflictTipDismissed) {
+            item {
+                val detectedText = if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
+                    "Phát hiện máy có sẵn: ${hardwareInfo.detectedSystemSuites.joinToString(", ")}. "
+                } else {
+                    ""
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(c.warning.copy(alpha = 0.11f))
+                        .border(0.75.dp, c.warning.copy(alpha = 0.38f), RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SettingsCategoryIcon(kind = "warning")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tắt các bộ chỉnh EQ khác để tránh xung đột",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = c.warning
+                            )
+                            Text(
+                                text = "Giúp âm thanh sạch, không bị rè vỡ hoặc méo tiếng",
+                                fontSize = 11.sp,
+                                color = c.textSecondary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "${detectedText}Hãy tắt EQ có sẵn của máy (Dolby Atmos, Dirac, Mi Sound, SoundAlive, Histen, OReality) và tắt EQ trong app nhạc (Spotify, Zing MP3, Wavelet, Poweramp EQ) khi dùng EQ Booster.",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = c.textSecondary
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IosActionButton(
+                            label = "Mở Âm Thanh Máy",
+                            isPrimary = false,
+                            onClick = {
+                                val launched = runCatching {
+                                    context.startActivity(
+                                        Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }.isSuccess
+                                if (!launched) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_SOUND_SETTINGS)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                        IosActionButton(
+                            label = "Đã tắt, ẩn gợi ý",
+                            isPrimary = true,
+                            onClick = onDismissConflictTip
+                        )
+                    }
+                }
+            }
         }
 
         // In-App Update Banner
@@ -252,10 +345,16 @@ fun BoostDashboardScreen(
                             .background(c.canvasBackground)
                             .border(0.75.dp, c.separator, RoundedCornerShape(14.dp))
                             .iosPressable(hapticOnClick = true, onClick = onOpenDeviceTab)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        DeviceBrandIcon(
+                            profileId = activeDeviceProfile.id,
+                            brandId = activeDeviceProfile.brandId,
+                            speakerType = activeDeviceProfile.speakerType,
+                            selected = false
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "${activeDeviceProfile.brandName} • ${activeDeviceProfile.modelName}",
@@ -274,12 +373,11 @@ fun BoostDashboardScreen(
                             )
                         }
                         Text(
-                            text = "Thay đổi ›",
+                            text = "Đổi ›",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = c.accent,
-                            softWrap = false,
-                            modifier = Modifier.padding(start = 10.dp)
+                            softWrap = false
                         )
                     }
 
@@ -327,7 +425,10 @@ fun BoostDashboardScreen(
 
         // Quick Boost Modes (2-Column Visual Icon Grid)
         item {
-            IosSectionHeader("Chế Độ Boost Nhanh (${boostModes.size})")
+            IosSectionHeader(
+                title = "Chế Độ Boost Nhanh (${boostModes.size})",
+                trailingText = activeBoostMode.title
+            )
         }
 
         item {
@@ -396,7 +497,10 @@ fun BoostDashboardScreen(
 
         // Famous Audio Brand Tunings (2-Column Visual Brand Icon Grid)
         item {
-            IosSectionHeader("Tuning Hãng Âm Thanh (${audioBrandTunings.size})")
+            IosSectionHeader(
+                title = "Tuning Hãng Âm Thanh (${audioBrandTunings.size})",
+                trailingText = activeBrandTuning.brandName
+            )
         }
 
         item {
@@ -492,7 +596,10 @@ fun BoostDashboardScreen(
 
         // Amplifier & Speaker Protection Grouped Card
         item {
-            IosSectionHeader("Khuếch Đại & Bảo Vệ Loa")
+            IosSectionHeader(
+                title = "Khuếch Đại & Bảo Vệ Loa",
+                trailingText = if (profile.limiterEnabled) "Limiter Bật" else "Limiter Tắt"
+            )
         }
 
         item {
@@ -601,16 +708,24 @@ private fun AudioBrandTile(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
             AudioBrandIcon(brandId = tuning.id, selected = selected)
             if (selected) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = c.accent,
-                    modifier = Modifier.size(16.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(c.accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

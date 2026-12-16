@@ -159,7 +159,8 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     onLoudnessChange = viewModel::setLoudnessBoostMb,
                     onVirtualizerChange = viewModel::setVirtualizerStrength,
                     onLimiterToggle = viewModel::setLimiterEnabled,
-                    onOpenDeviceTab = { selectedTab = 1 }
+                    onOpenDeviceTab = { selectedTab = 1 },
+                    onDismissConflictTip = { viewModel.setEqConflictTipDismissed(true) }
                 )
 
                 1 -> DeviceProfilesScreen(
@@ -199,7 +200,8 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     onAutoSwitchChange = viewModel::setAutoSwitchByOutput,
                     onAutoBootChange = viewModel::setAutoStartOnBoot,
                     onChipsetOptChange = viewModel::setChipsetOptimizationEnabled,
-                    onRefreshHardware = viewModel::refreshHardwareInfo
+                    onRefreshHardware = viewModel::refreshHardwareInfo,
+                    onResetConflictTip = { viewModel.setEqConflictTipDismissed(false) }
                 )
             }
         }

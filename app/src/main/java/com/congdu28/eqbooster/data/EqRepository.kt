@@ -56,6 +56,10 @@ class EqRepository private constructor(context: Context) {
         updateSettings { it.copy(chipsetOptimizationEnabled = enabled) }
     }
 
+    fun setEqConflictTipDismissed(dismissed: Boolean) {
+        updateSettings { it.copy(eqConflictTipDismissed = dismissed) }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         updateSettings { it.copy(themeMode = mode) }
     }
@@ -249,6 +253,7 @@ class EqRepository private constructor(context: Context) {
                 autoSwitchByOutput = obj.optBoolean("autoSwitchByOutput", true),
                 autoStartOnBoot = obj.optBoolean("autoStartOnBoot", false),
                 chipsetOptimizationEnabled = obj.optBoolean("chipsetOptimizationEnabled", true),
+                eqConflictTipDismissed = obj.optBoolean("eqConflictTipDismissed", false),
                 themeMode = parseEnum(obj.optString("themeMode"), ThemeMode.SYSTEM),
                 activeOutputRoute = parseEnum(obj.optString("activeOutputRoute"), OutputRoute.SPEAKER),
                 profilesByOutput = map,
@@ -284,6 +289,7 @@ class EqRepository private constructor(context: Context) {
             put("autoSwitchByOutput", settings.autoSwitchByOutput)
             put("autoStartOnBoot", settings.autoStartOnBoot)
             put("chipsetOptimizationEnabled", settings.chipsetOptimizationEnabled)
+            put("eqConflictTipDismissed", settings.eqConflictTipDismissed)
             put("themeMode", settings.themeMode.name)
             put("activeOutputRoute", settings.activeOutputRoute.name)
             put("profilesByOutput", profilesObj)

@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -212,7 +211,13 @@ fun EqProScreen(
 
         // L/R Balance Card
         item {
-            IosSectionHeader("Cân Bằng Âm Thanh")
+            val balPct = (profile.channelBalance * 100f).roundToInt()
+            val balSummary = when {
+                balPct < -2 -> "L ${-balPct}%"
+                balPct > 2 -> "R $balPct%"
+                else -> "Cân giữa"
+            }
+            IosSectionHeader("Cân Bằng Âm Thanh", trailingText = balSummary)
         }
 
         item {
@@ -258,7 +263,10 @@ fun EqProScreen(
 
         // Saved Custom Presets
         item {
-            IosSectionHeader("Preset Đã Lưu (${settings.customPresets.size})")
+            IosSectionHeader(
+                title = "Preset Đã Lưu",
+                trailingText = "${settings.customPresets.size} preset"
+            )
         }
 
         if (settings.customPresets.isEmpty()) {

@@ -37,28 +37,47 @@ import com.congdu28.eqbooster.model.ChipsetVendor
 import com.congdu28.eqbooster.model.SpeakerType
 import com.congdu28.eqbooster.ui.theme.EqTheme
 
+private data class BrandBadgeStyle(
+    val background: Color,
+    val foreground: Color,
+    val accent: Color,
+    val border: Color
+)
+
 @Composable
-private fun LogoBadgeContainer(
+private fun BrandMedallionBox(
+    style: BrandBadgeStyle,
     selected: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable (fg: Color, subFg: Color) -> Unit
 ) {
     val c = EqTheme.colors
-    val bg = if (selected) c.accent else c.surfaceElevated
-    val fg = if (selected) c.onAccent else c.textPrimary
-    val subFg = if (selected) c.onAccent.copy(alpha = 0.85f) else c.accent
+    val shape = RoundedCornerShape(11.dp)
+    val outerModifier = if (selected) {
+        modifier
+            .width(58.dp)
+            .height(34.dp)
+            .clip(shape)
+            .border(1.5.dp, c.accent, shape)
+            .padding(2.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(style.background)
+            .padding(horizontal = 5.dp, vertical = 3.dp)
+    } else {
+        modifier
+            .width(58.dp)
+            .height(34.dp)
+            .clip(shape)
+            .background(style.background)
+            .border(0.75.dp, style.border, shape)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    }
 
     Box(
-        modifier = modifier
-            .width(52.dp)
-            .height(30.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(bg)
-            .border(0.75.dp, if (selected) c.accent else c.separator, RoundedCornerShape(9.dp))
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+        modifier = outerModifier,
         contentAlignment = Alignment.Center
     ) {
-        content(fg, subFg)
+        content(style.foreground, style.accent)
     }
 }
 
@@ -66,7 +85,7 @@ private fun LogoBadgeContainer(
 private fun VectorBrandLogo(
     @DrawableRes resId: Int,
     tint: Color,
-    sizeFraction: Float = 0.92f
+    sizeFraction: Float = 0.90f
 ) {
     Icon(
         painter = painterResource(id = resId),
@@ -82,20 +101,56 @@ fun AudioBrandIcon(
     selected: Boolean,
     modifier: Modifier = Modifier
 ) {
-    LogoBadgeContainer(selected = selected, modifier = modifier) { fg, subFg ->
+    val c = EqTheme.colors
+    val style = when (brandId) {
+        "none" -> BrandBadgeStyle(
+            background = if (selected) c.accent else c.surfaceElevated,
+            foreground = if (selected) c.onAccent else c.textPrimary,
+            accent = if (selected) c.onAccent else c.accent,
+            border = c.separator
+        )
+        "bose" -> BrandBadgeStyle(Color(0xFF14161A), Color.White, Color(0xFF93C5FD), Color(0x40FFFFFF))
+        "harman_kardon" -> BrandBadgeStyle(Color(0xFF1E293B), Color.White, Color(0xFF38BDF8), Color(0x3838BDF8))
+        "jbl" -> BrandBadgeStyle(Color(0xFFFF4F00), Color.White, Color(0xFFFFD6C2), Color(0x44FFFFFF))
+        "sony_clear" -> BrandBadgeStyle(Color(0xFF0052CC), Color.White, Color(0xFF93C5FD), Color(0x40FFFFFF))
+        "sony_xbass" -> BrandBadgeStyle(Color(0xFF3730A3), Color.White, Color(0xFF22D3EE), Color(0x4422D3EE))
+        "marshall" -> BrandBadgeStyle(Color(0xFF1A1714), Color(0xFFE5C158), Color.White, Color(0x70E5C158))
+        "focal" -> BrandBadgeStyle(Color(0xFF1E181C), Color(0xFFE11D48), Color.White, Color(0x55E11D48))
+        "sennheiser" -> BrandBadgeStyle(Color(0xFF0F5CA8), Color.White, Color(0xFFBAE6FD), Color(0x40FFFFFF))
+        "bang_olufsen" -> BrandBadgeStyle(Color(0xFF22252A), Color(0xFFF3F4F6), Color(0xFF9CA3AF), Color(0x40FFFFFF))
+        "bowers_wilkins" -> BrandBadgeStyle(Color(0xFF232933), Color(0xFFF3E8D2), Color(0xFFD6B98D), Color(0x45F3E8D2))
+        "devialet" -> BrandBadgeStyle(Color(0xFF18181B), Color(0xFFE8C37A), Color.White, Color(0x55E8C37A))
+        "beats" -> BrandBadgeStyle(Color(0xFFE01F3D), Color.White, Color(0xFFFFCBD3), Color(0x44FFFFFF))
+        "klipsch" -> BrandBadgeStyle(Color(0xFF221915), Color(0xFFE07A38), Color(0xFFFDBA74), Color(0x55E07A38))
+        else -> BrandBadgeStyle(c.surfaceElevated, c.textPrimary, c.accent, c.separator)
+    }
+
+    BrandMedallionBox(style = style, selected = selected, modifier = modifier) { fg, subFg ->
         when (brandId) {
             "none" -> Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
                 val cy = size.height / 2f
-                drawLine(fg, Offset(0f, cy), Offset(size.width, cy), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                drawCircle(fg, radius = 3.dp.toPx(), center = Offset(size.width / 2f, cy))
+                drawLine(fg, Offset(0f, cy), Offset(size.width, cy), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(subFg, radius = 3.2.dp.toPx(), center = Offset(size.width / 2f, cy))
             }
 
-            "bose" -> VectorBrandLogo(R.drawable.ic_logo_bose, fg)
-            "jbl" -> VectorBrandLogo(R.drawable.ic_logo_jbl, fg)
-            "sony_clear" -> VectorBrandLogo(R.drawable.ic_logo_sony, fg)
-            "sony_xbass" -> VectorBrandLogo(R.drawable.ic_logo_sony, fg)
-            "sennheiser" -> VectorBrandLogo(R.drawable.ic_logo_sennheiser, fg, 0.85f)
-            "beats" -> VectorBrandLogo(R.drawable.ic_logo_beats, fg, 0.85f)
+            "bose" -> VectorBrandLogo(R.drawable.ic_logo_bose, fg, 0.94f)
+            "jbl" -> VectorBrandLogo(R.drawable.ic_logo_jbl, fg, 0.88f)
+            "sony_clear" -> VectorBrandLogo(R.drawable.ic_logo_sony, fg, 0.90f)
+            "sony_xbass" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    VectorBrandLogo(R.drawable.ic_logo_sony, fg, 0.88f)
+                }
+                Text(
+                    text = "EXTRA BASS",
+                    fontSize = 5.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp,
+                    color = subFg,
+                    lineHeight = 6.sp
+                )
+            }
+            "sennheiser" -> VectorBrandLogo(R.drawable.ic_logo_sennheiser, fg, 0.88f)
+            "beats" -> VectorBrandLogo(R.drawable.ic_logo_beats, fg, 0.84f)
 
             "harman_kardon" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -118,7 +173,7 @@ fun AudioBrandIcon(
 
             "marshall" -> Text(
                 text = "Marshall",
-                fontSize = 9.5.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontStyle = FontStyle.Italic,
                 fontFamily = FontFamily.Serif,
@@ -128,42 +183,42 @@ fun AudioBrandIcon(
 
             "focal" -> Canvas(modifier = Modifier.fillMaxSize().padding(2.dp)) {
                 val r = size.minDimension * 0.44f
-                val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                 drawArc(fg, 35f, 290f, false, Offset(center.x - r, center.y - r), Size(r * 2f, r * 2f), style = stroke)
                 val r2 = r * 0.56f
                 drawArc(subFg, 200f, 250f, false, Offset(center.x - r2, center.y - r2), Size(r2 * 2f, r2 * 2f), style = stroke)
-                drawCircle(fg, radius = 1.8.dp.toPx(), center = center)
+                drawCircle(fg, radius = 2.dp.toPx(), center = center)
             }
 
             "bang_olufsen" -> Text(
                 text = "B&O",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Light,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp,
                 color = fg
             )
 
             "bowers_wilkins" -> Text(
                 text = "B&W",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Serif,
                 letterSpacing = 0.3.sp,
                 color = fg
             )
 
             "devialet" -> Canvas(modifier = Modifier.fillMaxSize().padding(2.dp)) {
-                val w = size.minDimension * 1.1f
-                val h = size.minDimension * 0.82f
+                val w = size.minDimension * 1.15f
+                val h = size.minDimension * 0.84f
                 val left = center.x - w / 2f
                 val top = center.y - h / 2f
-                drawOval(fg, Offset(left, top), Size(w, h), style = Stroke(width = 1.7.dp.toPx()))
+                drawOval(fg, Offset(left, top), Size(w, h), style = Stroke(width = 1.9.dp.toPx()))
                 drawCircle(subFg, radius = h * 0.28f, center = center)
             }
 
             "klipsch" -> Text(
                 text = "Klipsch",
-                fontSize = 9.5.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.2).sp,
                 color = fg
@@ -182,7 +237,49 @@ fun DeviceBrandIcon(
     selected: Boolean,
     modifier: Modifier = Modifier
 ) {
-    LogoBadgeContainer(selected = selected, modifier = modifier) { fg, _ ->
+    val style = when {
+        profileId == "hp_airpods_pro2" -> BrandBadgeStyle(Color(0xFF242428), Color.White, Color(0xFFD1D5DB), Color(0x38FFFFFF))
+        profileId == "hp_sony_xm5" || profileId == "sig_sony_clearaudio" || brandId == "sony" ->
+            BrandBadgeStyle(Color(0xFF0052CC), Color.White, Color(0xFF93C5FD), Color(0x40FFFFFF))
+        profileId == "hp_galaxy_buds_pro" || brandId == "samsung" ->
+            BrandBadgeStyle(Color(0xFF1428A0), Color.White, Color(0xFF93C5FD), Color(0x40FFFFFF))
+        profileId == "hp_jbl_tune_live" || profileId == "sig_jbl_bass" ->
+            BrandBadgeStyle(Color(0xFFFF4F00), Color.White, Color(0xFFFFD6C2), Color(0x40FFFFFF))
+        profileId == "hp_bose_qc_ultra" ->
+            BrandBadgeStyle(Color(0xFF14161A), Color.White, Color(0xFF93C5FD), Color(0x40FFFFFF))
+        profileId == "hp_redmi_buds" || brandId == "xiaomi" ->
+            BrandBadgeStyle(Color(0xFFFF6900), Color.White, Color(0xFFFFEDD5), Color(0x40FFFFFF))
+        profileId == "sig_samsung_dolby" ->
+            BrandBadgeStyle(Color(0xFF1E1B4B), Color.White, Color(0xFFA5B4FC), Color(0x40FFFFFF))
+        profileId == "hp_marshall_major" ->
+            BrandBadgeStyle(Color(0xFF1A1714), Color(0xFFE5C158), Color.White, Color(0x70E5C158))
+        profileId == "sig_harman_target" ->
+            BrandBadgeStyle(Color(0xFF1E293B), Color.White, Color(0xFF38BDF8), Color(0x4038BDF8))
+        profileId == "huawei_series" ->
+            BrandBadgeStyle(Color(0xFFCF0A2C), Color.White, Color(0xFFFECDD3), Color(0x40FFFFFF))
+        profileId == "honor_series" || brandId == "honor" ->
+            BrandBadgeStyle(Color(0xFF0099FF), Color.White, Color(0xFFBAE6FD), Color(0x40FFFFFF))
+        profileId == "google_pixel" ->
+            BrandBadgeStyle(Color.White, Color(0xFF4285F4), Color(0xFF1A73E8), Color(0x30000000))
+        profileId == "oneplus_series" ->
+            BrandBadgeStyle(Color(0xFFEB0028), Color.White, Color(0xFFFECDD3), Color(0x40FFFFFF))
+        profileId == "asus_rog" ->
+            BrandBadgeStyle(Color(0xFFB91C1C), Color.White, Color(0xFFFCA5A5), Color(0x40FFFFFF))
+        brandId == "oppo" ->
+            BrandBadgeStyle(Color(0xFF046A38), Color.White, Color(0xFFA7F3D0), Color(0x40FFFFFF))
+        brandId == "vivo" ->
+            BrandBadgeStyle(Color(0xFF415FFF), Color.White, Color(0xFFC7D2FE), Color(0x40FFFFFF))
+        brandId == "realme" ->
+            BrandBadgeStyle(Color(0xFFFFC915), Color(0xFF111827), Color(0xFF111827), Color(0x40000000))
+        speakerType == SpeakerType.HEADPHONE ->
+            BrandBadgeStyle(Color(0xFF0D9488), Color.White, Color(0xFF99F6E4), Color(0x40FFFFFF))
+        speakerType == SpeakerType.SIGNATURE ->
+            BrandBadgeStyle(Color(0xFF4F46E5), Color.White, Color(0xFFC7D2FE), Color(0x40FFFFFF))
+        else ->
+            BrandBadgeStyle(Color(0xFF334155), Color.White, Color(0xFF94A3B8), Color(0x38FFFFFF))
+    }
+
+    BrandMedallionBox(style = style, selected = selected, modifier = modifier) { fg, _ ->
         val mappedDrawable = when {
             profileId == "hp_airpods_pro2" -> R.drawable.ic_logo_apple
             profileId == "hp_sony_xm5" || profileId == "sig_sony_clearaudio" -> R.drawable.ic_logo_sony
@@ -206,10 +303,10 @@ fun DeviceBrandIcon(
         }
 
         when {
-            mappedDrawable != null -> VectorBrandLogo(mappedDrawable, fg)
+            mappedDrawable != null -> VectorBrandLogo(mappedDrawable, fg, 0.88f)
             profileId == "hp_marshall_major" -> Text(
                 text = "Marshall",
-                fontSize = 9.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontStyle = FontStyle.Italic,
                 fontFamily = FontFamily.Serif,
@@ -217,28 +314,28 @@ fun DeviceBrandIcon(
             )
             profileId == "sig_harman_target" -> Text(
                 text = "h/k",
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = fg
             )
             brandId == "realme" -> Text(
                 text = "realme",
-                fontSize = 9.5.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.2).sp,
                 color = fg
             )
             speakerType == SpeakerType.HEADPHONE -> Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
-                val r = size.minDimension * 0.4f
-                val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                val r = size.minDimension * 0.42f
+                val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                 drawArc(fg, 180f, 180f, false, Offset(center.x - r, center.y - r * 0.8f), Size(r * 2f, r * 1.8f), style = stroke)
-                drawRoundRect(fg, Offset(center.x - r - 2.dp.toPx(), center.y - 1.dp.toPx()), Size(4.dp.toPx(), 7.dp.toPx()), CornerRadius(3f, 3f))
-                drawRoundRect(fg, Offset(center.x + r - 2.dp.toPx(), center.y - 1.dp.toPx()), Size(4.dp.toPx(), 7.dp.toPx()), CornerRadius(3f, 3f))
+                drawRoundRect(fg, Offset(center.x - r - 2.dp.toPx(), center.y - 1.dp.toPx()), Size(4.2.dp.toPx(), 7.5.dp.toPx()), CornerRadius(3f, 3f))
+                drawRoundRect(fg, Offset(center.x + r - 2.dp.toPx(), center.y - 1.dp.toPx()), Size(4.2.dp.toPx(), 7.5.dp.toPx()), CornerRadius(3f, 3f))
             }
             speakerType == SpeakerType.SIGNATURE -> Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
                 val w = size.width
                 val h = size.height
-                val sw = 1.8.dp.toPx()
+                val sw = 2.1.dp.toPx()
                 drawLine(fg, Offset(w * 0.15f, h * 0.7f), Offset(w * 0.15f, h * 0.3f), sw, StrokeCap.Round)
                 drawLine(fg, Offset(w * 0.38f, h * 0.9f), Offset(w * 0.38f, h * 0.1f), sw, StrokeCap.Round)
                 drawLine(fg, Offset(w * 0.62f, h * 0.8f), Offset(w * 0.62f, h * 0.2f), sw, StrokeCap.Round)
@@ -246,8 +343,8 @@ fun DeviceBrandIcon(
             }
             else -> Text(
                 text = if (speakerType == SpeakerType.MONO) "Mono" else "Stereo",
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
                 color = fg
             )
         }
@@ -268,25 +365,33 @@ fun ChipsetVendorLogo(
         ChipsetVendor.KIRIN -> R.drawable.ic_logo_huawei
         ChipsetVendor.UNISOC, ChipsetVendor.OTHER -> null
     }
+    val style = when (vendor) {
+        ChipsetVendor.QUALCOMM -> BrandBadgeStyle(Color(0xFF3253DC), Color.White, Color.White, Color(0x40FFFFFF))
+        ChipsetVendor.MEDIATEK -> BrandBadgeStyle(Color(0xFFE67E22), Color.White, Color.White, Color(0x40FFFFFF))
+        ChipsetVendor.SAMSUNG_EXYNOS -> BrandBadgeStyle(Color(0xFF1428A0), Color.White, Color.White, Color(0x40FFFFFF))
+        ChipsetVendor.GOOGLE_TENSOR -> BrandBadgeStyle(Color.White, Color(0xFF4285F4), Color(0xFF1A73E8), Color(0x30000000))
+        ChipsetVendor.KIRIN -> BrandBadgeStyle(Color(0xFFCF0A2C), Color.White, Color.White, Color(0x40FFFFFF))
+        ChipsetVendor.UNISOC, ChipsetVendor.OTHER -> BrandBadgeStyle(c.accentSoft, c.accent, c.accent, c.accent.copy(alpha = 0.35f))
+    }
 
     Box(
         modifier = modifier
-            .width(42.dp)
-            .height(28.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(c.accentSoft)
-            .border(0.75.dp, c.accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .width(48.dp)
+            .height(32.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(style.background)
+            .border(0.75.dp, style.border, RoundedCornerShape(9.dp))
             .padding(horizontal = 5.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         if (resId != null) {
-            VectorBrandLogo(resId, c.accent)
+            VectorBrandLogo(resId, style.foreground, 0.90f)
         } else {
             Text(
                 text = "DSP",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = c.accent
+                color = style.foreground
             )
         }
     }
@@ -298,23 +403,36 @@ fun BoostModeIcon(
     selected: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val c = EqTheme.colors
-    val bg = if (selected) c.accent else c.surfaceElevated
-    val fg = if (selected) c.onAccent else c.textPrimary
-    val subFg = if (selected) c.onAccent.copy(alpha = 0.82f) else c.accent
+    val categoryColor = when (modeId) {
+        "balanced" -> Color(0xFF14B8A6)
+        "safe_loud" -> Color(0xFF0A84FF)
+        "mega_bass" -> Color(0xFFFF6B00)
+        "vocal_clear" -> Color(0xFF22C55E)
+        "fps_gaming" -> Color(0xFFEF4444)
+        "cinema_3d" -> Color(0xFF6366F1)
+        "edm_vinahouse" -> Color(0xFFA855F7)
+        "acoustic_bolero" -> Color(0xFFF59E0B)
+        "night_soft" -> Color(0xFF3B82F6)
+        else -> Color(0xFF06B6D4)
+    }
+
+    val bg = if (selected) categoryColor else categoryColor.copy(alpha = 0.17f)
+    val fg = if (selected) Color.White else categoryColor
+    val subFg = if (selected) Color.White.copy(alpha = 0.85f) else categoryColor.copy(alpha = 0.75f)
+    val border = if (selected) categoryColor else categoryColor.copy(alpha = 0.35f)
 
     Box(
         modifier = modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .size(38.dp)
+            .clip(RoundedCornerShape(11.dp))
             .background(bg)
-            .border(0.75.dp, if (selected) c.accent else c.separator, RoundedCornerShape(9.dp)),
+            .border(0.75.dp, border, RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(7.dp)) {
             val w = size.width
             val h = size.height
-            val sw = 1.8.dp.toPx()
+            val sw = 2.1.dp.toPx()
             val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
             when (modeId) {
@@ -329,12 +447,12 @@ fun BoostModeIcon(
 
                 "safe_loud" -> {
                     val cone = Path().apply {
-                        moveTo(w * 0.08f, h * 0.36f)
-                        lineTo(w * 0.32f, h * 0.36f)
-                        lineTo(w * 0.54f, h * 0.16f)
-                        lineTo(w * 0.54f, h * 0.84f)
-                        lineTo(w * 0.32f, h * 0.64f)
-                        lineTo(w * 0.08f, h * 0.64f)
+                        moveTo(w * 0.06f, h * 0.35f)
+                        lineTo(w * 0.30f, h * 0.35f)
+                        lineTo(w * 0.54f, h * 0.14f)
+                        lineTo(w * 0.54f, h * 0.86f)
+                        lineTo(w * 0.30f, h * 0.65f)
+                        lineTo(w * 0.06f, h * 0.65f)
                         close()
                     }
                     drawPath(cone, color = fg, style = stroke)
@@ -343,9 +461,9 @@ fun BoostModeIcon(
                 }
 
                 "mega_bass" -> {
-                    drawCircle(fg, radius = w * 0.42f, center = center, style = stroke)
+                    drawCircle(fg, radius = w * 0.43f, center = center, style = stroke)
                     drawCircle(subFg, radius = w * 0.24f, center = center, style = stroke)
-                    drawCircle(fg, radius = w * 0.09f, center = center)
+                    drawCircle(fg, radius = w * 0.10f, center = center)
                 }
 
                 "vocal_clear" -> {
@@ -387,16 +505,16 @@ fun BoostModeIcon(
                 }
 
                 "acoustic_bolero" -> {
-                    drawCircle(fg, radius = w * 0.14f, center = Offset(w * 0.3f, h * 0.75f), style = stroke)
+                    drawCircle(fg, radius = w * 0.14f, center = Offset(w * 0.28f, h * 0.75f), style = stroke)
                     drawCircle(fg, radius = w * 0.14f, center = Offset(w * 0.72f, h * 0.65f), style = stroke)
-                    drawLine(fg, Offset(w * 0.44f, h * 0.75f), Offset(w * 0.44f, h * 0.2f), sw, StrokeCap.Round)
+                    drawLine(fg, Offset(w * 0.42f, h * 0.75f), Offset(w * 0.42f, h * 0.2f), sw, StrokeCap.Round)
                     drawLine(fg, Offset(w * 0.86f, h * 0.65f), Offset(w * 0.86f, h * 0.12f), sw, StrokeCap.Round)
-                    drawLine(subFg, Offset(w * 0.44f, h * 0.2f), Offset(w * 0.86f, h * 0.12f), sw * 1.2f, StrokeCap.Round)
+                    drawLine(subFg, Offset(w * 0.42f, h * 0.2f), Offset(w * 0.86f, h * 0.12f), sw * 1.15f, StrokeCap.Round)
                 }
 
                 "night_soft" -> {
                     drawArc(fg, 40f, 250f, false, Offset(w * 0.14f, h * 0.14f), Size(w * 0.72f, h * 0.72f), style = stroke)
-                    drawCircle(subFg, radius = 1.8.dp.toPx(), center = Offset(w * 0.74f, h * 0.24f))
+                    drawCircle(subFg, radius = 2.dp.toPx(), center = Offset(w * 0.74f, h * 0.24f))
                 }
 
                 else -> {
@@ -404,8 +522,103 @@ fun BoostModeIcon(
                     val ys = floatArrayOf(h * 0.32f, h * 0.68f, h * 0.4f)
                     xs.forEachIndexed { idx, x ->
                         drawLine(fg, Offset(x, h * 0.1f), Offset(x, h * 0.9f), sw, StrokeCap.Round)
-                        drawCircle(if (idx == 1) subFg else fg, radius = 2.4.dp.toPx(), center = Offset(x, ys[idx]))
+                        drawCircle(if (idx == 1) subFg else fg, radius = 2.5.dp.toPx(), center = Offset(x, ys[idx]))
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsCategoryIcon(
+    kind: String,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = when (kind) {
+        "theme" -> Color(0xFF6366F1)
+        "qs_tile" -> Color(0xFF0A84FF)
+        "update" -> Color(0xFF30D158)
+        "session" -> Color(0xFF14B8A6)
+        "engine" -> Color(0xFFA855F7)
+        "automation" -> Color(0xFFFF9F0A)
+        "warning" -> Color(0xFFF59E0B)
+        else -> Color(0xFF64748B)
+    }
+
+    Box(
+        modifier = modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+            val w = size.width
+            val h = size.height
+            val sw = 1.9.dp.toPx()
+            val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val fg = Color.White
+
+            when (kind) {
+                "theme" -> {
+                    drawArc(fg, 45f, 240f, false, Offset(w * 0.16f, h * 0.16f), Size(w * 0.68f, h * 0.68f), style = stroke)
+                    drawCircle(fg, radius = 1.7.dp.toPx(), center = Offset(w * 0.76f, h * 0.24f))
+                }
+                "qs_tile" -> {
+                    val half = w * 0.42f
+                    val gap = w * 0.16f
+                    drawRoundRect(fg, Offset(0f, 0f), Size(half, half), CornerRadius(3f, 3f), style = stroke)
+                    drawRoundRect(fg, Offset(half + gap, 0f), Size(half, half), CornerRadius(3f, 3f), style = stroke)
+                    drawRoundRect(fg, Offset(0f, half + gap), Size(half, half), CornerRadius(3f, 3f), style = stroke)
+                    drawRoundRect(fg, Offset(half + gap, half + gap), Size(half, half), CornerRadius(3f, 3f))
+                }
+                "update" -> {
+                    drawLine(fg, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.70f), sw, StrokeCap.Round)
+                    drawLine(fg, Offset(w * 0.26f, h * 0.46f), Offset(w * 0.5f, h * 0.72f), sw, StrokeCap.Round)
+                    drawLine(fg, Offset(w * 0.74f, h * 0.46f), Offset(w * 0.5f, h * 0.72f), sw, StrokeCap.Round)
+                    drawLine(fg, Offset(w * 0.16f, h * 0.88f), Offset(w * 0.84f, h * 0.88f), sw, StrokeCap.Round)
+                }
+                "session" -> {
+                    drawCircle(fg, radius = w * 0.16f, center = Offset(w * 0.5f, h * 0.5f))
+                    drawArc(fg, -40f, 80f, false, Offset(w * 0.12f, h * 0.12f), Size(w * 0.76f, h * 0.76f), style = stroke)
+                    drawArc(fg, 140f, 80f, false, Offset(w * 0.12f, h * 0.12f), Size(w * 0.76f, h * 0.76f), style = stroke)
+                }
+                "engine" -> {
+                    val xs = floatArrayOf(w * 0.22f, w * 0.5f, w * 0.78f)
+                    val ys = floatArrayOf(h * 0.30f, h * 0.70f, h * 0.42f)
+                    xs.forEachIndexed { i, x ->
+                        drawLine(fg, Offset(x, h * 0.10f), Offset(x, h * 0.90f), sw, StrokeCap.Round)
+                        drawCircle(fg, radius = 2.dp.toPx(), center = Offset(x, ys[i]))
+                    }
+                }
+                "automation" -> {
+                    val bolt = Path().apply {
+                        moveTo(w * 0.58f, h * 0.06f)
+                        lineTo(w * 0.24f, h * 0.54f)
+                        lineTo(w * 0.52f, h * 0.54f)
+                        lineTo(w * 0.42f, h * 0.94f)
+                        lineTo(w * 0.76f, h * 0.46f)
+                        lineTo(w * 0.48f, h * 0.46f)
+                        close()
+                    }
+                    drawPath(bolt, color = fg, style = stroke)
+                }
+                "warning" -> {
+                    val tri = Path().apply {
+                        moveTo(w * 0.5f, h * 0.10f)
+                        lineTo(w * 0.92f, h * 0.88f)
+                        lineTo(w * 0.08f, h * 0.88f)
+                        close()
+                    }
+                    drawPath(tri, color = fg, style = stroke)
+                    drawLine(fg, Offset(w * 0.5f, h * 0.38f), Offset(w * 0.5f, h * 0.62f), sw, StrokeCap.Round)
+                    drawCircle(fg, radius = 1.1.dp.toPx(), center = Offset(w * 0.5f, h * 0.76f))
+                }
+                else -> {
+                    drawCircle(fg, radius = w * 0.38f, center = Offset(w * 0.5f, h * 0.5f), style = stroke)
+                    drawLine(fg, Offset(w * 0.5f, h * 0.30f), Offset(w * 0.5f, h * 0.52f), sw, StrokeCap.Round)
+                    drawLine(fg, Offset(w * 0.5f, h * 0.52f), Offset(w * 0.66f, h * 0.62f), sw, StrokeCap.Round)
                 }
             }
         }

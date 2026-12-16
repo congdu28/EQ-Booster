@@ -177,6 +177,7 @@ data class AppSettings(
     val autoSwitchByOutput: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val chipsetOptimizationEnabled: Boolean = true,
+    val eqConflictTipDismissed: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val activeOutputRoute: OutputRoute = OutputRoute.SPEAKER,
     val profilesByOutput: Map<OutputRoute, EqProfileSettings> = defaultProfilesMap(),

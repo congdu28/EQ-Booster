@@ -202,6 +202,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     fun setAudioBrandTuning(tuningId: String) = repository.setAudioBrandTuning(tuningId)
     fun setAudioBrandTuningIntensity(intensity: Float) = repository.setAudioBrandTuningIntensity(intensity)
     fun setChipsetOptimizationEnabled(enabled: Boolean) = repository.setChipsetOptimizationEnabled(enabled)
+    fun setEqConflictTipDismissed(dismissed: Boolean) = repository.setEqConflictTipDismissed(dismissed)
     fun setThemeMode(mode: ThemeMode) = repository.setThemeMode(mode)
 
     fun setPreAmpDb(db: Float) = repository.setPreAmpDb(db)

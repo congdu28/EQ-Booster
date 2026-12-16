@@ -100,27 +100,44 @@ fun DeviceProfilesScreen(
 
         // Auto-detected Device Card
         item {
+            val matched = detectedDevice.matchedProfile
             IosGroupedCard(highlightBorderColor = c.accent.copy(alpha = 0.35f)) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        DeviceBrandIcon(
+                            profileId = matched.id,
+                            brandId = matched.brandId,
+                            speakerType = matched.speakerType,
+                            selected = selectedProfileId == matched.id
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "ĐIỆN THOẠI CỦA BẠN",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp,
+                                color = c.accent
+                            )
+                            Text(
+                                text = detectedDevice.displayName,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     Text(
-                        text = "ĐIỆN THOẠI CỦA BẠN",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
-                        color = c.accent
-                    )
-                    Text(
-                        text = detectedDevice.displayName,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = c.textPrimary
-                    )
-                    Text(
-                        text = "Khuyên dùng: ${detectedDevice.matchedProfile.brandName} • ${detectedDevice.matchedProfile.modelName}",
+                        text = "Khuyên dùng: ${matched.brandName} • ${matched.modelName}",
                         fontSize = 13.sp,
                         color = c.textSecondary
                     )
-                    val alreadyApplied = selectedProfileId == detectedDevice.matchedProfile.id
+                    val alreadyApplied = selectedProfileId == matched.id
                     IosActionButton(
                         label = if (alreadyApplied) "Đang áp dụng cấu hình chuẩn cho máy" else "Áp dụng cấu hình tự động",
                         isPrimary = !alreadyApplied,
@@ -168,7 +185,10 @@ fun DeviceProfilesScreen(
         }
 
         item {
-            IosSectionHeader("Danh sách cấu hình (${filteredProfiles.size})")
+            IosSectionHeader(
+                title = "Danh sách cấu hình",
+                trailingText = "${filteredProfiles.size} mẫu"
+            )
         }
 
         items(filteredProfiles, key = { it.id }) { profile ->

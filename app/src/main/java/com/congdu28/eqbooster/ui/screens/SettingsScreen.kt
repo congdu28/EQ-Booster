@@ -60,6 +60,7 @@ import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import com.congdu28.eqbooster.model.SessionMode
 import com.congdu28.eqbooster.model.ThemeMode
+import com.congdu28.eqbooster.ui.components.AppBrandLogo
 import com.congdu28.eqbooster.ui.components.ChipsetVendorLogo
 import com.congdu28.eqbooster.ui.components.IosActionButton
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
@@ -67,7 +68,9 @@ import com.congdu28.eqbooster.ui.components.IosHairlineDivider
 import com.congdu28.eqbooster.ui.components.IosLargeHeader
 import com.congdu28.eqbooster.ui.components.IosSectionHeader
 import com.congdu28.eqbooster.ui.components.IosSegmentedControl
+import com.congdu28.eqbooster.ui.components.IosStatusPill
 import com.congdu28.eqbooster.ui.components.IosToggleSwitch
+import com.congdu28.eqbooster.ui.components.SettingsCategoryIcon
 import com.congdu28.eqbooster.ui.components.iosPressable
 import com.congdu28.eqbooster.ui.theme.EqTheme
 import com.congdu28.eqbooster.update.UpdateReleaseInfo
@@ -92,7 +95,8 @@ fun SettingsScreen(
     onAutoSwitchChange: (Boolean) -> Unit,
     onAutoBootChange: (Boolean) -> Unit,
     onChipsetOptChange: (Boolean) -> Unit,
-    onRefreshHardware: () -> Unit
+    onRefreshHardware: () -> Unit,
+    onResetConflictTip: () -> Unit
 ) {
     val c = EqTheme.colors
     val context = LocalContext.current
@@ -122,6 +126,42 @@ fun SettingsScreen(
             )
         }
 
+        // App Brand Identity Card
+        item {
+            IosGroupedCard(
+                highlightBorderColor = c.accent.copy(alpha = 0.25f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AppBrandLogo(size = 48.dp, cornerRadius = 12.dp)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "EQ Booster",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = c.textPrimary
+                        )
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • ${hardwareInfo.dspProfile.vendor.shortBadge}",
+                            fontSize = 12.sp,
+                            color = c.textSecondary,
+                            style = tabular,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IosStatusPill(
+                        label = if (runtimeState.isServiceRunning) "Đang bật" else "Chờ",
+                        tint = if (runtimeState.isServiceRunning) c.green else c.textSecondary
+                    )
+                }
+            }
+        }
+
         // Group 1: Appearance & Quick Controls
         item { IosSectionHeader("Giao Diện & Tiện Ích") }
 
@@ -130,6 +170,7 @@ fun SettingsScreen(
                 IosExpandableRow(
                     title = "Giao diện (Theme)",
                     summary = settings.themeMode.label,
+                    leading = { SettingsCategoryIcon("theme") },
                     expanded = expandedKey == "theme",
                     onToggle = { toggleSection("theme") }
                 ) {
@@ -145,6 +186,7 @@ fun SettingsScreen(
                 IosExpandableRow(
                     title = "Phím tắt thanh thông báo",
                     summary = "Quick Settings",
+                    leading = { SettingsCategoryIcon("qs_tile") },
                     expanded = expandedKey == "qs_tile",
                     onToggle = { toggleSection("qs_tile") }
                 ) {
@@ -182,6 +224,7 @@ fun SettingsScreen(
                     summary = updateSummary,
                     showBadgeDot = hasUpdateBadge,
                     highlightSummary = hasUpdateBadge,
+                    leading = { SettingsCategoryIcon("update") },
                     expanded = expandedKey == "update",
                     onToggle = { toggleSection("update") }
                 ) {
@@ -319,27 +362,34 @@ fun SettingsScreen(
                             )
                         }
 
-                        if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(c.warning.copy(alpha = 0.12f))
-                                    .border(0.75.dp, c.warning.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                                    .padding(12.dp),
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(c.warning.copy(alpha = 0.12f))
+                                .border(0.75.dp, c.warning.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
+                                    "Phát hiện bộ EQ hệ thống: ${hardwareInfo.detectedSystemSuites.joinToString(", ")}"
+                                } else {
+                                    "Khuyến nghị tránh xung đột EQ"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.warning
+                            )
+                            Text(
+                                text = "Hãy tắt Dolby Atmos, Dirac, Mi Sound, SoundAlive, Histen và EQ tích hợp trong Spotify / Zing MP3 / Wavelet để EQ Booster cho âm thanh sạch, không vỡ tiếng.",
+                                fontSize = 11.sp,
+                                color = c.textSecondary
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = "Máy có sẵn: ${hardwareInfo.detectedSystemSuites.joinToString(", ")}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = c.warning
-                                )
-                                Text(
-                                    text = "Nếu nghe bị chồng hiệu ứng, hãy tắt EQ trong bộ âm thanh gốc hoặc dùng chế độ \"Theo từng App\".",
-                                    fontSize = 11.sp,
-                                    color = c.textSecondary
-                                )
                                 IosActionButton(
                                     label = "Mở Bộ Hiệu Ứng Gốc",
                                     isPrimary = false,
@@ -360,6 +410,13 @@ fun SettingsScreen(
                                         }
                                     }
                                 )
+                                if (settings.eqConflictTipDismissed) {
+                                    IosActionButton(
+                                        label = "Hiện lại gợi ý ở Boost",
+                                        isPrimary = false,
+                                        onClick = onResetConflictTip
+                                    )
+                                }
                             }
                         }
 
@@ -427,6 +484,7 @@ fun SettingsScreen(
                 IosExpandableRow(
                     title = "Chế độ bắt âm thanh mọi app",
                     summary = sessionShort,
+                    leading = { SettingsCategoryIcon("session") },
                     expanded = expandedKey == "session_mode",
                     onToggle = { toggleSection("session_mode") }
                 ) {
@@ -469,6 +527,7 @@ fun SettingsScreen(
                 IosExpandableRow(
                     title = "Bộ xử lý âm thanh (DSP Engine)",
                     summary = engineShort,
+                    leading = { SettingsCategoryIcon("engine") },
                     expanded = expandedKey == "engine_mode",
                     onToggle = { toggleSection("engine_mode") }
                 ) {
@@ -512,6 +571,7 @@ fun SettingsScreen(
                 IosExpandableRow(
                     title = "Tự động hóa & Giữ chạy ngầm",
                     summary = "$activeCount/2 bật",
+                    leading = { SettingsCategoryIcon("automation") },
                     expanded = expandedKey == "automation",
                     onToggle = { toggleSection("automation") }
                 ) {
@@ -585,6 +645,7 @@ fun SettingsScreen(
                 IosExpandableRow(
                     title = "Chẩn đoán hệ thống",
                     summary = "SDK ${Build.VERSION.SDK_INT}",
+                    leading = { SettingsCategoryIcon("diagnostics") },
                     expanded = expandedKey == "diagnostics",
                     onToggle = { toggleSection("diagnostics") }
                 ) {
