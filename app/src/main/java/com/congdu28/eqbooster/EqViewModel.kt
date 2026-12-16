@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.congdu28.eqbooster.audio.EqForegroundService
+import com.congdu28.eqbooster.audio.EqQuickSettingsTileService
 import com.congdu28.eqbooster.audio.HardwareAudioInspector
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.data.DeviceProfileCatalog
@@ -179,6 +180,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             EqForegroundService.stopService(appContext)
         }
+        EqQuickSettingsTileService.requestSync(appContext)
     }
 
     fun setBypassed(bypassed: Boolean) {
@@ -204,6 +206,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPreAmpDb(db: Float) = repository.setPreAmpDb(db)
     fun setBassBoostStrength(strength: Int) = repository.setBassBoostStrength(strength)
+    fun setTrebleBoostStrength(strength: Int) = repository.setTrebleBoostStrength(strength)
     fun setLoudnessBoostMb(mb: Int) = repository.setLoudnessBoostMb(mb)
     fun setVirtualizerStrength(strength: Int) = repository.setVirtualizerStrength(strength)
     fun setLimiterEnabled(enabled: Boolean) = repository.setLimiterEnabled(enabled)

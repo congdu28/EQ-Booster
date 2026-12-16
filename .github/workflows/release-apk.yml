@@ -94,10 +94,10 @@ jobs:
             Ứng dụng chỉnh EQ & khuếch đại âm thanh toàn hệ thống Android (YouTube, Spotify, TikTok, Game...).
 
             ### Điểm nổi bật
-            - **Thông báo & Cập nhật trực tiếp trong app**: Tự kiểm tra bản phát hành mới từ GitHub Releases, hiển thị thông báo, tải APK kèm thanh tiến trình và cài đặt trực tiếp ngay trong ứng dụng (giữ nguyên toàn bộ preset).
-            - **Giao diện chuẩn Apple iOS + Theme Sáng / Tối / Theo hệ thống**: Thiết kế lại bố cục tinh gọn theo phong cách Apple iOS (Large Header, Grouped Cards, Segmented Control, Tab bar tối giản) với 3 chế độ **Theo hệ thống / Sáng / Tối**.
-            - **Quét phần cứng & Tối ưu DSP theo Chipset**: Nhận diện SoC (Qualcomm Snapdragon Hexagon, MediaTek, Exynos, Tensor...), đọc thông số DAC (Sample Rate / Bit Depth), quét toàn bộ DSP hệ thống (`AudioEffect.queryEffects()`), phát hiện xung đột Dolby/Dirac/SoundAlive.
-            - **14 Tuning Hãng Âm Thanh Nổi Tiếng & 10 Tai Nghe AutoEQ**: Bose, Harman Kardon, JBL, Sony ClearAudio+, Sony Extra Bass, Marshall, Focal, Sennheiser, B&O, B&W, Devialet, Beats, Klipsch cùng bộ cấu hình theo từng dòng điện thoại & tai nghe.
+            - **Phím tắt Quick Settings trên thanh thông báo**: Bật/tắt EQ tức thì ngay từ bảng điều khiển nhanh Android (cạnh Wi-Fi/Bluetooth) và hỗ trợ thêm trực tiếp 1 chạm từ mục Cài đặt.
+            - **Tối ưu ổn định âm thanh & Bảo vệ chống vỡ tiếng**: Thêm thanh kéo **Tăng Treble**, chống trùng lặp hiệu ứng ở chế độ Hybrid, chống rè dải siêu trầm 31Hz trên loa ngoài, nén/Limiter `20:1` chuẩn xác và tự điều tiết Pre-Amp chống clipping.
+            - **Thông báo & Cập nhật trực tiếp trong app**: Tự kiểm tra bản phát hành mới từ GitHub Releases, thông báo, tải APK và cài đặt trực tiếp ngay trong ứng dụng.
+            - **Giao diện Apple HIG + Theme Hệ thống / Sáng / Tối**: Thiết kế tối giản, thanh trượt mảnh phát sáng + đầu kéo trắng, đồ thị Bezier mượt mà, tối ưu responsive trên mọi kích thước màn hình.
 
             ### Cài đặt
             Tải file **`EQ-Booster-${{ steps.meta.outputs.tag }}.apk`** bên dưới và cài trực tiếp trên điện thoại Android 8.0+.

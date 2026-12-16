@@ -17,10 +17,13 @@ object EqCurveCalculator {
         boostOffsets: List<Float>,
         userBands: List<Float>,
         bassStrength: Int,
+        trebleStrength: Int = 0,
         brandTuningOffsets: List<Float> = emptyList(),
-        brandTuningIntensity: Float = 1.0f
+        brandTuningIntensity: Float = 1.0f,
+        protectSpeakerSubSonic: Boolean = false
     ): List<Float> {
         val bassNormalized = (bassStrength.coerceIn(0, 1000)) / 1000f
+        val trebleNormalized = (trebleStrength.coerceIn(0, 1000)) / 1000f
         val intensity = brandTuningIntensity.coerceIn(0f, 1f)
         val bassShelf = floatArrayOf(
             3.5f * bassNormalized,
@@ -29,13 +32,29 @@ object EqCurveCalculator {
             1.2f * bassNormalized,
             0f, 0f, 0f, 0f, 0f, 0f
         )
+        val trebleShelf = floatArrayOf(
+            0f, 0f, 0f, 0f, 0f, 0f, 0f,
+            2.0f * trebleNormalized,
+            3.8f * trebleNormalized,
+            4.5f * trebleNormalized
+        )
 
         return List(EQ_BAND_COUNT) { idx ->
             val d = deviceCurve.getOrElse(idx) { 0f }
             val b = boostOffsets.getOrElse(idx) { 0f }
             val bt = brandTuningOffsets.getOrElse(idx) { 0f } * intensity
             val u = userBands.getOrElse(idx) { 0f }
-            (d + b + bt + u + bassShelf[idx]).coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+            val raw = d + b + bt + u + bassShelf[idx] + trebleShelf[idx]
+            val capped = if (protectSpeakerSubSonic) {
+                when (idx) {
+                    0 -> raw.coerceAtMost(3.0f) // Protect physical phone speaker from 31Hz sub-sonic rattle
+                    1 -> raw.coerceAtMost(9.0f)
+                    else -> raw
+                }
+            } else {
+                raw
+            }
+            capped.coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
         }
     }
 
@@ -53,7 +72,7 @@ object EqCurveCalculator {
         }
 
         val maxBandBoost = max(0f, effectiveBands.maxOrNull() ?: 0f)
-        val safeCap = max(4f, 12.5f - (maxBandBoost * 0.35f))
+        val safeCap = max(2.0f, 10.5f - (maxBandBoost * 0.55f))
         return rawGain.coerceIn(-10f, safeCap)
     }
 
@@ -101,6 +120,7 @@ object EqCurveCalculator {
             put("bi", (settings.audioBrandTuningIntensity * 100f).roundToInt() / 100.0)
             put("p", (settings.preAmpDb * 10f).roundToInt() / 10.0)
             put("b", settings.bassBoostStrength)
+            put("tr", settings.trebleBoostStrength)
             put("l", settings.loudnessBoostMb)
             put("v", settings.virtualizerStrength)
             put("lim", settings.limiterEnabled)
@@ -142,6 +162,7 @@ object EqCurveCalculator {
                 preAmpDb = json.optDouble("p", 0.0).toFloat().coerceIn(-6f, 12f),
                 userBandGainsDb = bands,
                 bassBoostStrength = json.optInt("b", 0).coerceIn(0, 1000),
+                trebleBoostStrength = json.optInt("tr", 0).coerceIn(0, 1000),
                 loudnessBoostMb = json.optInt("l", 0).coerceIn(0, 1000),
                 virtualizerStrength = json.optInt("v", 0).coerceIn(0, 1000),
                 limiterEnabled = json.optBoolean("lim", true),

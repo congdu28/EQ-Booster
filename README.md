@@ -3,6 +3,8 @@
 Ứng dụng chỉnh Equalizer 10 dải tần và tăng âm thanh **toàn hệ thống Android** (áp dụng cho YouTube, Spotify, TikTok, Zing MP3, Game...), siêu nhẹ và tối ưu riêng theo từng hãng/dòng điện thoại.
 
 ## Tính năng chính
+- **Phím tắt Quick Settings trên thanh thông báo:** Bật/tắt EQ Booster tức thì ngay trên thanh thông báo Android (hỗ trợ thêm nhanh 1 chạm trên Android 13+).
+- **Khuếch đại Bass, Treble, Âm vòm & Bảo vệ chống vỡ tiếng:** Thanh kéo độc lập cho Pre-Amp, Loudness, Bass, Treble và Vòm 3D; tích hợp Limiter chặn đỉnh clipping và chống rè 31Hz cho loa ngoài, tự tránh trùng lặp Hybrid/Global Mix.
 - **Cập nhật trực tiếp trong app:** Tự kiểm tra bản phát hành mới từ GitHub Releases, thông báo khi có bản mới, tải APK kèm tiến trình trực tiếp và cài đặt ngay trong ứng dụng.
 - **Giao diện phong cách Apple iOS + Theme Sáng / Tối / Theo hệ thống:** Bố cục chuẩn design system (Large Header, Grouped Cards, Hairline Dividers, Segmented Control), hỗ trợ tự đổi màu theo hệ thống hoặc chọn thủ công Sáng/Tối.
 - **Tối ưu phần cứng theo Chipset & Quét DSP hệ thống:** Tự nhận diện chip xử lý (**Qualcomm Snapdragon Hexagon DSP**, **MediaTek**, **Samsung Exynos**, **Google Tensor**...), đọc khả năng DAC thực tế (Sample Rate / Bit Depth / Hi-Res) để căn chỉnh khung xử lý `DynamicsProcessing`, đồng thời quét `AudioEffect.queryEffects()` để phát hiện xung đột với Dolby Atmos / Dirac / SoundAlive.

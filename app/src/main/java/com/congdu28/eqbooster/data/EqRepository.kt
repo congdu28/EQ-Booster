@@ -111,6 +111,10 @@ class EqRepository private constructor(context: Context) {
         updateCurrentProfile { it.copy(bassBoostStrength = strength.coerceIn(0, 1000)) }
     }
 
+    fun setTrebleBoostStrength(strength: Int) {
+        updateCurrentProfile { it.copy(trebleBoostStrength = strength.coerceIn(0, 1000)) }
+    }
+
     fun setLoudnessBoostMb(loudnessMb: Int) {
         updateCurrentProfile { it.copy(loudnessBoostMb = loudnessMb.coerceIn(0, 1000)) }
     }
@@ -302,6 +306,7 @@ class EqRepository private constructor(context: Context) {
             put("preAmpDb", profile.preAmpDb.toDouble())
             put("userBandGainsDb", bandsArr)
             put("bassBoostStrength", profile.bassBoostStrength)
+            put("trebleBoostStrength", profile.trebleBoostStrength)
             put("loudnessBoostMb", profile.loudnessBoostMb)
             put("virtualizerStrength", profile.virtualizerStrength)
             put("limiterEnabled", profile.limiterEnabled)
@@ -323,6 +328,7 @@ class EqRepository private constructor(context: Context) {
             preAmpDb = obj.optDouble("preAmpDb", 0.0).toFloat().coerceIn(-6f, 12f),
             userBandGainsDb = bands,
             bassBoostStrength = obj.optInt("bassBoostStrength", 0).coerceIn(0, 1000),
+            trebleBoostStrength = obj.optInt("trebleBoostStrength", 150).coerceIn(0, 1000),
             loudnessBoostMb = obj.optInt("loudnessBoostMb", 0).coerceIn(0, 1000),
             virtualizerStrength = obj.optInt("virtualizerStrength", 0).coerceIn(0, 1000),
             limiterEnabled = obj.optBoolean("limiterEnabled", true),

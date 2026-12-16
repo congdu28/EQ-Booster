@@ -8,6 +8,7 @@ import com.congdu28.eqbooster.model.DeviceProfile
 import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.EqProfileSettings
+import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.SessionMode
 
 data class SessionApplySnapshot(
@@ -30,6 +31,7 @@ class AudioSessionManager {
     private var lastBoostMode: BoostMode? = null
     private var lastBrandTuning: AudioBrandTuning? = null
     private var lastDspProfile: ChipsetDspProfile? = null
+    private var lastOutputRoute: OutputRoute = OutputRoute.SPEAKER
     private var isBypassed: Boolean = false
     private var lastErrorMessage: String? = null
 
@@ -67,6 +69,7 @@ class AudioSessionManager {
         boostMode: BoostMode,
         brandTuning: AudioBrandTuning,
         dspProfile: ChipsetDspProfile?,
+        activeRoute: OutputRoute,
         bypassed: Boolean
     ): SessionApplySnapshot {
         val engineModeChanged = settings.engineMode != lastSettings.engineMode
@@ -81,6 +84,7 @@ class AudioSessionManager {
         lastBoostMode = boostMode
         lastBrandTuning = brandTuning
         lastDspProfile = dspProfile
+        lastOutputRoute = activeRoute
         isBypassed = bypassed
 
         if (engineModeChanged || sessionModeChanged || chipsetOptChanged || dspChanged) {
@@ -153,14 +157,17 @@ class AudioSessionManager {
         val boostOffsets = lastBoostMode?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
         val brandOffsets = lastBrandTuning?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
         val recommendedPreAmp = lastDeviceProfile?.recommendedPreAmpDb ?: 0f
+        val isSpeakerRoute = lastOutputRoute == OutputRoute.SPEAKER
 
         val effectiveBands = EqCurveCalculator.computeEffectiveBands(
             deviceCurve = deviceCurve,
             boostOffsets = boostOffsets,
             userBands = lastProfile.userBandGainsDb,
             bassStrength = lastProfile.bassBoostStrength,
+            trebleStrength = lastProfile.trebleBoostStrength,
             brandTuningOffsets = brandOffsets,
-            brandTuningIntensity = lastProfile.audioBrandTuningIntensity
+            brandTuningIntensity = lastProfile.audioBrandTuningIntensity,
+            protectSpeakerSubSonic = isSpeakerRoute && lastProfile.limiterEnabled
         )
         val effectivePreAmp = EqCurveCalculator.computeEffectivePreAmpDb(
             userPreAmpDb = lastProfile.preAmpDb,
@@ -170,12 +177,19 @@ class AudioSessionManager {
             limiterEnabled = lastProfile.limiterEnabled
         )
 
-        val shouldEnable = lastSettings.isMasterEnabled && !isBypassed
+        val masterEnabled = lastSettings.isMasterEnabled && !isBypassed
+        val hasAppSessions = engines.keys.any { it > 0 }
         var engineLabel = "Chưa gắn luồng âm"
 
         val iterator = engines.entries.iterator()
         while (iterator.hasNext()) {
             val (sid, engine) = iterator.next()
+            // Avoid double-EQ distortion in HYBRID mode by yielding Global Mix (0) while app sessions are active
+            val enabledForSession = if (sid == 0 && lastSettings.sessionMode == SessionMode.HYBRID && hasAppSessions) {
+                false
+            } else {
+                masterEnabled
+            }
             val result = runCatching {
                 engine.apply(
                     bandsDb = effectiveBands,
@@ -186,7 +200,8 @@ class AudioSessionManager {
                     limiterEnabled = lastProfile.limiterEnabled,
                     limiterThresholdDb = lastProfile.limiterThresholdDb,
                     channelBalance = lastProfile.channelBalance,
-                    enabled = shouldEnable
+                    isSpeakerRoute = isSpeakerRoute,
+                    enabled = enabledForSession
                 )
                 engineLabel = engine.engineName
             }
@@ -209,7 +224,7 @@ class AudioSessionManager {
             engines.isEmpty() ->
                 "Không khởi tạo được DSP trên phiên này (thử đổi chế độ trong Cài Đặt)"
             globalAttached && appSessionCount > 0 ->
-                "Đang xử lý Toàn hệ thống + $appSessionCount app"
+                "Đang xử lý $appSessionCount app phát nhạc (Tránh trùng Global)"
             globalAttached ->
                 "Đang xử lý Toàn hệ thống (Global Mix)"
             else ->

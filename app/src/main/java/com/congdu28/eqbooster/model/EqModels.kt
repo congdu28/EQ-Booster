@@ -48,7 +48,7 @@ enum class OutputRoute(val label: String) {
 }
 
 enum class ThemeMode(val label: String) {
-    SYSTEM("Theo hệ thống"),
+    SYSTEM("Hệ thống"),
     LIGHT("Sáng"),
     DARK("Tối")
 }
@@ -155,6 +155,7 @@ data class EqProfileSettings(
     val preAmpDb: Float = 0f,
     val userBandGainsDb: List<Float> = List(EQ_BAND_COUNT) { 0f },
     val bassBoostStrength: Int = 200,
+    val trebleBoostStrength: Int = 150,
     val loudnessBoostMb: Int = 250,
     val virtualizerStrength: Int = 0,
     val limiterEnabled: Boolean = true,
@@ -189,6 +190,7 @@ data class AppSettings(
                     audioBrandTuningIntensity = 1.0f,
                     preAmpDb = 1.5f,
                     bassBoostStrength = 250,
+                    trebleBoostStrength = 150,
                     loudnessBoostMb = 350,
                     limiterEnabled = true,
                     limiterThresholdDb = -1.0f
@@ -200,6 +202,7 @@ data class AppSettings(
                     audioBrandTuningIntensity = 0.85f,
                     preAmpDb = 0f,
                     bassBoostStrength = 200,
+                    trebleBoostStrength = 100,
                     loudnessBoostMb = 100,
                     virtualizerStrength = 150,
                     limiterEnabled = true,
@@ -212,6 +215,7 @@ data class AppSettings(
                     audioBrandTuningIntensity = 0.8f,
                     preAmpDb = 0.5f,
                     bassBoostStrength = 350,
+                    trebleBoostStrength = 150,
                     loudnessBoostMb = 150,
                     virtualizerStrength = 100,
                     limiterEnabled = true,
@@ -224,6 +228,7 @@ data class AppSettings(
                     audioBrandTuningIntensity = 0.75f,
                     preAmpDb = 0f,
                     bassBoostStrength = 100,
+                    trebleBoostStrength = 0,
                     loudnessBoostMb = 0,
                     limiterEnabled = true,
                     limiterThresholdDb = -0.5f

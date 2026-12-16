@@ -10,7 +10,10 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.congdu28.eqbooster.model.AppSettings
@@ -74,6 +80,7 @@ import com.congdu28.eqbooster.ui.theme.EqTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EqProScreen(
     settings: AppSettings,
@@ -99,6 +106,7 @@ fun EqProScreen(
             boostOffsets = activeBoostMode.bandOffsetsDb,
             userBands = profile.userBandGainsDb,
             bassStrength = profile.bassBoostStrength,
+            trebleStrength = profile.trebleBoostStrength,
             brandTuningOffsets = activeBrandTuning.bandOffsetsDb,
             brandTuningIntensity = profile.audioBrandTuningIntensity
         )
@@ -135,27 +143,25 @@ fun EqProScreen(
                         isActive = settings.isMasterEnabled
                     )
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         IosActionButton(
                             label = "Về 0 dB",
                             isPrimary = false,
-                            onClick = onResetFlat,
-                            modifier = Modifier.weight(1f)
+                            onClick = onResetFlat
                         )
                         IosActionButton(
-                            label = "Lưu Preset",
+                            label = "Lưu",
                             isPrimary = false,
-                            onClick = { showSaveDialog = true },
-                            modifier = Modifier.weight(1f)
+                            onClick = { showSaveDialog = true }
                         )
                         IosActionButton(
                             label = "Chia sẻ",
                             isPrimary = true,
-                            onClick = { showShareDialog = true },
-                            modifier = Modifier.weight(1f)
+                            onClick = { showShareDialog = true }
                         )
                     }
 
@@ -163,20 +169,41 @@ fun EqProScreen(
                         Text(text = msg, fontSize = 12.sp, color = c.green, fontWeight = FontWeight.SemiBold)
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        for (idx in 0 until EQ_BAND_COUNT) {
-                            val gain = profile.userBandGainsDb.getOrElse(idx) { 0f }
-                            VerticalEqBandFader(
-                                freqLabel = EQ_BAND_LABELS[idx],
-                                gainDb = gain,
-                                onGainChange = { nextGain -> onBandChange(idx, nextGain) }
-                            )
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        val fitsAll = maxWidth >= 310.dp
+                        if (fitsAll) {
+                            val itemW = maxWidth / EQ_BAND_COUNT
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                for (idx in 0 until EQ_BAND_COUNT) {
+                                    val gain = profile.userBandGainsDb.getOrElse(idx) { 0f }
+                                    VerticalEqBandFader(
+                                        freqLabel = EQ_BAND_LABELS[idx],
+                                        gainDb = gain,
+                                        faderWidth = itemW,
+                                        onGainChange = { nextGain -> onBandChange(idx, nextGain) }
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                for (idx in 0 until EQ_BAND_COUNT) {
+                                    val gain = profile.userBandGainsDb.getOrElse(idx) { 0f }
+                                    VerticalEqBandFader(
+                                        freqLabel = EQ_BAND_LABELS[idx],
+                                        gainDb = gain,
+                                        faderWidth = 34.dp,
+                                        onGainChange = { nextGain -> onBandChange(idx, nextGain) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -200,7 +227,10 @@ fun EqProScreen(
                             text = "Loa Trái / Phải",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = c.textPrimary
+                            color = c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 10.dp)
                         )
                         val balPct = (profile.channelBalance * 100f).roundToInt()
                         val balText = when {
@@ -343,7 +373,10 @@ fun EqProScreen(
             shape = RoundedCornerShape(22.dp),
             title = { Text("Chia Sẻ / Nhập Mã Preset", color = c.textPrimary, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text("1. Xuất mã gửi qua Zalo/Messenger:", fontSize = 12.sp, color = c.accent, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = shareName,
@@ -410,6 +443,7 @@ fun EqProScreen(
 private fun VerticalEqBandFader(
     freqLabel: String,
     gainDb: Float,
+    faderWidth: Dp = 36.dp,
     onGainChange: (Float) -> Unit
 ) {
     val c = EqTheme.colors
@@ -428,7 +462,7 @@ private fun VerticalEqBandFader(
     )
 
     Column(
-        modifier = Modifier.width(38.dp),
+        modifier = Modifier.width(faderWidth),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

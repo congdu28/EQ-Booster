@@ -155,6 +155,7 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     onBrandTuningIntensityChange = viewModel::setAudioBrandTuningIntensity,
                     onPreAmpChange = viewModel::setPreAmpDb,
                     onBassChange = viewModel::setBassBoostStrength,
+                    onTrebleChange = viewModel::setTrebleBoostStrength,
                     onLoudnessChange = viewModel::setLoudnessBoostMb,
                     onVirtualizerChange = viewModel::setVirtualizerStrength,
                     onLimiterToggle = viewModel::setLimiterEnabled,

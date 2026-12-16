@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +51,7 @@ import com.congdu28.eqbooster.model.BoostModesCatalog
 import com.congdu28.eqbooster.model.DeviceProfile
 import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.HardwareAudioInfo
+import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import com.congdu28.eqbooster.ui.components.EqCurveCanvas
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
@@ -64,6 +67,7 @@ import com.congdu28.eqbooster.ui.theme.EqTheme
 import com.congdu28.eqbooster.update.UpdateState
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BoostDashboardScreen(
     settings: AppSettings,
@@ -82,6 +86,7 @@ fun BoostDashboardScreen(
     onBrandTuningIntensityChange: (Float) -> Unit,
     onPreAmpChange: (Float) -> Unit,
     onBassChange: (Int) -> Unit,
+    onTrebleChange: (Int) -> Unit,
     onLoudnessChange: (Int) -> Unit,
     onVirtualizerChange: (Int) -> Unit,
     onLimiterToggle: (Boolean) -> Unit,
@@ -94,14 +99,17 @@ fun BoostDashboardScreen(
     val profile = settings.currentProfile()
     val activeBoostMode = BoostModesCatalog.findById(profile.boostModeId)
     val activeBrandTuning = AudioBrandTuningsCatalog.findById(profile.audioBrandTuningId)
-    val previewBands = remember(activeDeviceProfile, activeBoostMode, activeBrandTuning, profile) {
+    val isSpeakerRoute = runtimeState.activeOutputRoute == OutputRoute.SPEAKER
+    val previewBands = remember(activeDeviceProfile, activeBoostMode, activeBrandTuning, profile, isSpeakerRoute) {
         EqCurveCalculator.computeEffectiveBands(
             deviceCurve = activeDeviceProfile.correctionCurve,
             boostOffsets = activeBoostMode.bandOffsetsDb,
             userBands = profile.userBandGainsDb,
             bassStrength = profile.bassBoostStrength,
+            trebleStrength = profile.trebleBoostStrength,
             brandTuningOffsets = activeBrandTuning.bandOffsetsDb,
-            brandTuningIntensity = profile.audioBrandTuningIntensity
+            brandTuningIntensity = profile.audioBrandTuningIntensity,
+            protectSpeakerSubSonic = isSpeakerRoute && profile.limiterEnabled
         )
     }
     var holdingCompare by remember { mutableStateOf(false) }
@@ -180,14 +188,14 @@ fun BoostDashboardScreen(
                 highlightBorderColor = if (settings.isMasterEnabled && !holdingCompare) c.accent.copy(alpha = 0.28f) else null
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         IosStatusPill(
                             label = "${runtimeState.activeOutputRoute.label} • ${runtimeState.outputDeviceName}",
-                            tint = c.accent,
-                            modifier = Modifier.weight(1f)
+                            tint = c.accent
                         )
                         IosStatusPill(
                             label = runtimeState.activeEngineLabel,
@@ -244,7 +252,9 @@ fun BoostDashboardScreen(
                             text = "Thay đổi ›",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = c.accent
+                            color = c.accent,
+                            softWrap = false,
+                            modifier = Modifier.padding(start = 10.dp)
                         )
                     }
 
@@ -407,6 +417,14 @@ fun BoostDashboardScreen(
                 )
                 IosHairlineDivider()
                 IosThinSliderRow(
+                    label = "Tăng Treble (Độ Sáng)",
+                    valueText = "${(profile.trebleBoostStrength / 10f).roundToInt()}%",
+                    value = profile.trebleBoostStrength.toFloat(),
+                    valueRange = 0f..1000f,
+                    onValueChange = { onTrebleChange(it.roundToInt()) }
+                )
+                IosHairlineDivider()
+                IosThinSliderRow(
                     label = "Không Gian Vòm 3D",
                     valueText = "${(profile.virtualizerStrength / 10f).roundToInt()}%",
                     value = profile.virtualizerStrength.toFloat(),
@@ -461,12 +479,21 @@ private fun IosThinSliderRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.textPrimary)
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 10.dp)
+            )
             Text(
                 text = valueText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = c.accent,
+                softWrap = false,
                 style = TextStyle(fontFeatureSettings = "tnum")
             )
         }

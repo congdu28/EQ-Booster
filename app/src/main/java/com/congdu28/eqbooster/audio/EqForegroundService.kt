@@ -43,6 +43,7 @@ class EqForegroundService : Service() {
     private var currentHardwareInfo: HardwareAudioInfo? = null
     private var isBypassed = false
     private var receiverRegistered = false
+    private var lastNotificationKey: String? = null
 
     private val audioSessionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -102,10 +103,12 @@ class EqForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        promoteToForeground()
         when (intent?.action) {
             ACTION_TOGGLE_MASTER -> {
                 val next = !repository.settings.value.isMasterEnabled
                 repository.setMasterEnabled(next)
+                EqQuickSettingsTileService.requestSync(this)
             }
             ACTION_BYPASS_ON -> {
                 isBypassed = true
@@ -117,11 +120,11 @@ class EqForegroundService : Service() {
             }
             ACTION_STOP_SERVICE -> {
                 repository.setMasterEnabled(false)
+                EqQuickSettingsTileService.requestSync(this)
                 stopSelf()
                 return START_NOT_STICKY
             }
             else -> {
-                promoteToForeground()
                 applyRepositorySettings()
             }
         }
@@ -178,6 +181,7 @@ class EqForegroundService : Service() {
             boostMode = boostMode,
             brandTuning = brandTuning,
             dspProfile = hw.dspProfile,
+            activeRoute = currentRouteSnapshot.route,
             bypassed = isBypassed
         )
         publishRuntimeState(snapshot)
@@ -187,6 +191,7 @@ class EqForegroundService : Service() {
             brandTitle = if (brandTuning.id == "none") "" else " • ${brandTuning.brandName}",
             deviceModelTitle = deviceProfile.modelName
         )
+        EqQuickSettingsTileService.requestSync(this)
     }
 
     private fun publishRuntimeState(snapshot: SessionApplySnapshot) {
@@ -243,6 +248,10 @@ class EqForegroundService : Service() {
         brandTitle: String,
         deviceModelTitle: String
     ) {
+        val key = "$isMasterEnabled|$boostTitle|$brandTitle|$deviceModelTitle|${currentRouteSnapshot.route}|${currentRouteSnapshot.deviceName}"
+        if (key == lastNotificationKey) return
+        lastNotificationKey = key
+
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(
             NOTIFICATION_ID,
@@ -326,8 +335,10 @@ class EqForegroundService : Service() {
         val hardwareInfo: StateFlow<HardwareAudioInfo?> = _hardwareInfo.asStateFlow()
 
         fun startOrUpdate(context: Context) {
-            val intent = Intent(context, EqForegroundService::class.java).setAction(ACTION_START_OR_UPDATE)
-            ContextCompat.startForegroundService(context, intent)
+            runCatching {
+                val intent = Intent(context, EqForegroundService::class.java).setAction(ACTION_START_OR_UPDATE)
+                ContextCompat.startForegroundService(context, intent)
+            }
         }
 
         fun setBypassed(context: Context, bypassed: Boolean) {

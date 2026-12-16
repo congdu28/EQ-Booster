@@ -26,6 +26,7 @@ interface SessionAudioEngine {
         limiterEnabled: Boolean,
         limiterThresholdDb: Float,
         channelBalance: Float,
+        isSpeakerRoute: Boolean,
         enabled: Boolean
     )
 
@@ -61,6 +62,7 @@ class DynamicsProcessingEngine(
     private val processor: DynamicsProcessing
     private val channelCount: Int
     private var virtualizer: Virtualizer? = null
+    private var virtualizerUnsupported = false
 
     override val engineName: String = when {
         dspProfile == null -> "Dynamics 10-Band"
@@ -83,6 +85,7 @@ class DynamicsProcessingEngine(
         limiterEnabled: Boolean,
         limiterThresholdDb: Float,
         channelBalance: Float,
+        isSpeakerRoute: Boolean,
         enabled: Boolean
     ) {
         if (channelCount >= 2 && abs(channelBalance) > 0.02f) {
@@ -112,7 +115,9 @@ class DynamicsProcessingEngine(
             else -> 1.55f + (loudnessMb / 1000f) * 0.75f
         }
         val mbcThreshold = if (mbcActive) -20f - (loudnessMb / 1000f) * 6f else 0f
-        val mbcPostGain = if (mbcActive) (loudnessMb / 1000f) * (if (hiRes) 1.8f else 2.5f) else 0f
+        val mbcPostGain = if (mbcActive) {
+            (loudnessMb / 1000f) * (if (hiRes) 1.2f else 1.8f)
+        } else 0f
 
         val mbc = DynamicsProcessing.Mbc(true, mbcActive, 3)
         val mbcCutoffs = floatArrayOf(220f, 3200f, 20000f)
@@ -136,20 +141,26 @@ class DynamicsProcessingEngine(
         }
         processor.setMbcAllChannelsTo(mbc)
 
+        // Brickwall anti-clipping limiter
         val limiter = DynamicsProcessing.Limiter(
             true,
             limiterEnabled,
             0,
-            2f,
-            60f,
-            10f,
-            limiterThresholdDb.coerceIn(-6f, 0f),
+            1.0f,
+            80.0f,
+            20.0f,
+            limiterThresholdDb.coerceIn(-6f, -0.5f),
             0f
         )
         processor.setLimiterAllChannelsTo(limiter)
         processor.enabled = enabled
 
-        applyVirtualizer(virtualizerStrength, enabled)
+        val effectiveVirt = if (isSpeakerRoute && limiterEnabled) {
+            virtualizerStrength.coerceAtMost(450)
+        } else {
+            virtualizerStrength
+        }
+        applyVirtualizer(effectiveVirt, enabled)
     }
 
     override fun setEnabled(enabled: Boolean) {
@@ -160,22 +171,32 @@ class DynamicsProcessingEngine(
     override fun release() {
         runCatching { processor.enabled = false }
         runCatching { processor.release() }
-        runCatching { virtualizer?.release() }
-        virtualizer = null
+        releaseVirtualizer()
     }
 
     private fun applyVirtualizer(strength: Int, enabled: Boolean) {
         if (strength <= 0 || !enabled) {
-            runCatching { virtualizer?.enabled = false }
+            releaseVirtualizer()
             return
         }
+        if (virtualizerUnsupported) return
+
         runCatching {
             val virt = virtualizer ?: Virtualizer(0, sessionId).also { virtualizer = it }
             if (virt.strengthSupported) {
                 virt.setStrength(strength.coerceIn(0, 1000).toShort())
             }
             virt.enabled = true
+        }.onFailure {
+            virtualizerUnsupported = true
+            releaseVirtualizer()
         }
+    }
+
+    private fun releaseVirtualizer() {
+        runCatching { virtualizer?.enabled = false }
+        runCatching { virtualizer?.release() }
+        virtualizer = null
     }
 
     private fun createProcessor(sessionId: Int): Pair<DynamicsProcessing, Int> {
@@ -224,6 +245,7 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
     private var loudnessEnhancer: LoudnessEnhancer? =
         runCatching { LoudnessEnhancer(sessionId) }.getOrNull()
     private var virtualizer: Virtualizer? = null
+    private var virtualizerUnsupported = false
     private val sessionIdRef = sessionId
 
     private val bandCenterFreqsHz: IntArray
@@ -252,6 +274,7 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
         limiterEnabled: Boolean,
         limiterThresholdDb: Float,
         channelBalance: Float,
+        isSpeakerRoute: Boolean,
         enabled: Boolean
     ) {
         val mapped = EqCurveCalculator.mapTenBandsToLegacyBands(
@@ -265,33 +288,49 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
         }
         runCatching { equalizer.enabled = enabled }
 
+        // Avoid double-bass distortion since bandsDb already carries the low-shelf boost
         bassBoost?.let { bb ->
             runCatching {
+                val safeLegacyBass = (bassStrength * 0.4f).roundToInt().coerceIn(0, 500)
                 if (bb.strengthSupported) {
-                    bb.setStrength(bassStrength.coerceIn(0, 1000).toShort())
+                    bb.setStrength(safeLegacyBass.toShort())
                 }
-                bb.enabled = enabled && bassStrength > 0
+                bb.enabled = enabled && safeLegacyBass > 0
             }
         }
 
         loudnessEnhancer?.let { le ->
             runCatching {
-                val targetGainMb = (effectivePreAmpDb * 100f).roundToInt().coerceIn(0, 1000)
+                val maxBoost = bandsDb.maxOrNull()?.coerceAtLeast(0f) ?: 0f
+                val maxSafeMb = if (limiterEnabled) {
+                    (850 - (maxBoost * 35f).roundToInt()).coerceIn(200, 850)
+                } else {
+                    1000
+                }
+                val targetGainMb = (effectivePreAmpDb * 100f).roundToInt().coerceIn(0, maxSafeMb)
                 le.setTargetGain(targetGainMb)
                 le.enabled = enabled && targetGainMb > 0
             }
         }
 
-        if (virtualizerStrength > 0 && enabled) {
+        val effectiveVirt = if (isSpeakerRoute && limiterEnabled) {
+            virtualizerStrength.coerceAtMost(450)
+        } else {
+            virtualizerStrength
+        }
+        if (effectiveVirt > 0 && enabled && !virtualizerUnsupported) {
             runCatching {
                 val virt = virtualizer ?: Virtualizer(0, sessionIdRef).also { virtualizer = it }
                 if (virt.strengthSupported) {
-                    virt.setStrength(virtualizerStrength.coerceIn(0, 1000).toShort())
+                    virt.setStrength(effectiveVirt.coerceIn(0, 1000).toShort())
                 }
                 virt.enabled = true
+            }.onFailure {
+                virtualizerUnsupported = true
+                releaseVirtualizer()
             }
         } else {
-            runCatching { virtualizer?.enabled = false }
+            releaseVirtualizer()
         }
     }
 
@@ -306,9 +345,14 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
         runCatching { equalizer.enabled = false; equalizer.release() }
         runCatching { bassBoost?.enabled = false; bassBoost?.release() }
         runCatching { loudnessEnhancer?.enabled = false; loudnessEnhancer?.release() }
-        runCatching { virtualizer?.enabled = false; virtualizer?.release() }
+        releaseVirtualizer()
         bassBoost = null
         loudnessEnhancer = null
+    }
+
+    private fun releaseVirtualizer() {
+        runCatching { virtualizer?.enabled = false }
+        runCatching { virtualizer?.release() }
         virtualizer = null
     }
 }

@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.congdu28.eqbooster.BuildConfig
+import com.congdu28.eqbooster.audio.EqQuickSettingsTileService
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.model.AppSettings
 import com.congdu28.eqbooster.model.EngineMode
@@ -59,6 +62,7 @@ import com.congdu28.eqbooster.ui.theme.EqTheme
 import com.congdu28.eqbooster.update.UpdateReleaseInfo
 import com.congdu28.eqbooster.update.UpdateState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -82,6 +86,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val tabular = remember { TextStyle(fontFeatureSettings = "tnum") }
     var showEffectsList by remember { mutableStateOf(false) }
+    var tileFeedback by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -116,6 +121,41 @@ fun SettingsScreen(
                         selectedIndex = ThemeMode.entries.indexOf(settings.themeMode).coerceAtLeast(0),
                         onSelect = { idx -> onThemeModeChange(ThemeMode.entries[idx]) }
                     )
+                }
+            }
+        }
+
+        // Quick Settings Notification Tile
+        item {
+            IosSectionHeader("Phím Tắt Thanh Thông Báo")
+        }
+
+        item {
+            IosGroupedCard {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Bật/Tắt nhanh EQ từ thanh thông báo (Quick Settings)",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary
+                    )
+                    Text(
+                        text = "Thêm nút EQ Booster cạnh Wi-Fi/Bluetooth để bật tắt tức thì ở mọi ứng dụng mà không cần mở app.",
+                        fontSize = 12.sp,
+                        color = c.textSecondary
+                    )
+                    IosActionButton(
+                        label = "Thêm lên thanh thông báo",
+                        isPrimary = true,
+                        onClick = {
+                            EqQuickSettingsTileService.requestAddTile(context) { msg ->
+                                tileFeedback = msg
+                            }
+                        }
+                    )
+                    tileFeedback?.let { msg ->
+                        Text(text = msg, fontSize = 12.sp, color = c.accent)
+                    }
                 }
             }
         }
@@ -171,7 +211,10 @@ fun SettingsScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         when (updateState) {
                             is UpdateState.Available -> {
                                 IosActionButton(
@@ -296,12 +339,14 @@ fun SettingsScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         IosActionButton(
                             label = if (showEffectsList) "Ẩn danh sách DSP" else "Xem DSP phần cứng (${hardwareInfo.effects.size})",
                             isPrimary = false,
-                            onClick = { showEffectsList = !showEffectsList },
-                            modifier = Modifier.weight(1f)
+                            onClick = { showEffectsList = !showEffectsList }
                         )
                         IosActionButton(
                             label = "Quét lại",
