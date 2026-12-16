@@ -3,12 +3,16 @@ package com.congdu28.eqbooster.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,7 +23,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
@@ -33,16 +40,12 @@ fun EqCurveCanvas(
     modifier: Modifier = Modifier
 ) {
     val c = EqTheme.colors
-    val lineBrush = if (isActive) {
-        Brush.horizontalGradient(listOf(c.accent, c.orange))
-    } else {
-        Brush.horizontalGradient(listOf(c.textTertiary, c.textTertiary))
-    }
+    val curveColor = if (isActive) c.accent else c.textTertiary
     val fillBrush = if (isActive) {
         Brush.verticalGradient(
             listOf(
-                c.accent.copy(alpha = if (c.isDark) 0.26f else 0.18f),
-                c.orange.copy(alpha = 0.04f),
+                c.accent.copy(alpha = if (c.isDark) 0.25f else 0.17f),
+                c.accent.copy(alpha = 0.04f),
                 Color.Transparent
             )
         )
@@ -50,84 +53,123 @@ fun EqCurveCanvas(
         Brush.verticalGradient(listOf(c.textTertiary.copy(alpha = 0.08f), Color.Transparent))
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(142.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(c.canvasBackground)
-            .border(0.5.dp, c.separator.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .border(0.75.dp, c.separator, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val midY = h / 2f
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(126.dp)
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val midY = h / 2f
 
-            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f))
-            val dbRefs = floatArrayOf(-10f, -5f, 0f, 5f, 10f)
-            for (db in dbRefs) {
-                val y = dbToY(db, h)
-                drawLine(
-                    color = if (db == 0f) c.separator else c.separator.copy(alpha = 0.45f),
-                    start = Offset(0f, y),
-                    end = Offset(w, y),
-                    strokeWidth = if (db == 0f) 1.3f else 0.9f,
-                    pathEffect = if (db == 0f) null else dashEffect
-                )
-            }
+                // Ultra-subtle background grid (alpha ~6%)
+                val gridColor = c.gridLine
+                val dbRefs = floatArrayOf(-10f, -5f, 0f, 5f, 10f)
+                for (db in dbRefs) {
+                    val y = dbToY(db, h)
+                    drawLine(
+                        color = if (db == 0f) c.separator else gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(w, y),
+                        strokeWidth = if (db == 0f) 1.dp.toPx() else 0.75.dp.toPx()
+                    )
+                }
+                for (i in 1 until EQ_BAND_COUNT - 1) {
+                    val x = i.toFloat() / (EQ_BAND_COUNT - 1) * w
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, h),
+                        strokeWidth = 0.75.dp.toPx()
+                    )
+                }
 
-            if (userBandsDb != null && userBandsDb.size == EQ_BAND_COUNT) {
-                val userPoints = List(EQ_BAND_COUNT) { idx ->
+                // Optional dashed user-only curve
+                if (userBandsDb != null && userBandsDb.size == EQ_BAND_COUNT) {
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                    val userPoints = List(EQ_BAND_COUNT) { idx ->
+                        val x = idx.toFloat() / (EQ_BAND_COUNT - 1) * w
+                        val y = dbToY(userBandsDb[idx], h)
+                        Offset(x, y)
+                    }
+                    val userPath = buildSmoothCurvePath(userPoints)
+                    drawPath(
+                        path = userPath,
+                        color = c.textSecondary.copy(alpha = 0.42f),
+                        style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashEffect)
+                    )
+                }
+
+                val points = List(EQ_BAND_COUNT) { idx ->
                     val x = idx.toFloat() / (EQ_BAND_COUNT - 1) * w
-                    val y = dbToY(userBandsDb[idx], h)
+                    val y = dbToY(effectiveBandsDb.getOrElse(idx) { 0f }, h)
                     Offset(x, y)
                 }
-                val userPath = buildSmoothCurvePath(userPoints)
-                drawPath(
-                    path = userPath,
-                    color = c.textSecondary.copy(alpha = 0.45f),
-                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashEffect)
-                )
-            }
+                val curvePath = buildSmoothCurvePath(points)
 
-            val points = List(EQ_BAND_COUNT) { idx ->
-                val x = idx.toFloat() / (EQ_BAND_COUNT - 1) * w
-                val y = dbToY(effectiveBandsDb.getOrElse(idx) { 0f }, h)
-                Offset(x, y)
-            }
-            val curvePath = buildSmoothCurvePath(points)
-
-            val fillPath = Path().apply {
-                addPath(curvePath)
-                lineTo(w, midY)
-                lineTo(0f, midY)
-                close()
-            }
-            drawPath(path = fillPath, brush = fillBrush)
-
-            drawPath(
-                path = curvePath,
-                brush = lineBrush,
-                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-            )
-
-            points.forEachIndexed { idx, pt ->
-                val gain = effectiveBandsDb.getOrElse(idx) { 0f }
-                val dotColor = when {
-                    !isActive -> c.textTertiary
-                    gain >= 4f -> c.orange
-                    else -> c.accent
+                val fillPath = Path().apply {
+                    addPath(curvePath)
+                    lineTo(w, midY)
+                    lineTo(0f, midY)
+                    close()
                 }
-                drawCircle(
-                    color = dotColor.copy(alpha = 0.22f),
-                    radius = 5.5.dp.toPx(),
-                    center = pt
+                drawPath(path = fillPath, brush = fillBrush)
+
+                // Soft glowing outer halo on curve
+                if (isActive) {
+                    drawPath(
+                        path = curvePath,
+                        color = curveColor.copy(alpha = 0.22f),
+                        style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+
+                // Crisp Bezier curve
+                drawPath(
+                    path = curvePath,
+                    color = curveColor,
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
                 )
-                drawCircle(
-                    color = dotColor,
-                    radius = 2.8.dp.toPx(),
-                    center = pt
+
+                // Subtle nodes
+                points.forEach { pt ->
+                    drawCircle(
+                        color = curveColor.copy(alpha = 0.24f),
+                        radius = 4.5.dp.toPx(),
+                        center = pt
+                    )
+                    drawCircle(
+                        color = if (isActive) Color.White else curveColor,
+                        radius = 2.2.dp.toPx(),
+                        center = pt
+                    )
+                }
+            }
+        }
+
+        // Tabular frequency scale labels
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            val scaleLabels = listOf("31", "125", "500", "2k", "8k", "16k")
+            scaleLabels.forEach { hz ->
+                Text(
+                    text = hz,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = c.textTertiary,
+                    style = TextStyle(fontFeatureSettings = "tnum")
                 )
             }
         }
@@ -145,16 +187,17 @@ fun MiniCurvePreview(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(c.canvasBackground)
-            .border(0.5.dp, c.separator.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .border(0.75.dp, c.separator, RoundedCornerShape(10.dp))
             .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         val w = size.width
         val h = size.height
+        val midY = h / 2f
         drawLine(
-            color = c.separator.copy(alpha = 0.65f),
-            start = Offset(0f, h / 2f),
-            end = Offset(w, h / 2f),
-            strokeWidth = 1f
+            color = c.gridLine,
+            start = Offset(0f, midY),
+            end = Offset(w, midY),
+            strokeWidth = 0.75.dp.toPx()
         )
         val count = bandsDb.size.coerceAtLeast(2)
         val points = List(count) { idx ->
@@ -163,10 +206,20 @@ fun MiniCurvePreview(
             Offset(x, y)
         }
         val path = buildSmoothCurvePath(points)
+        val fillPath = Path().apply {
+            addPath(path)
+            lineTo(w, midY)
+            lineTo(0f, midY)
+            close()
+        }
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.18f), Color.Transparent))
+        )
         drawPath(
             path = path,
             color = accentColor,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
         )
     }
 }

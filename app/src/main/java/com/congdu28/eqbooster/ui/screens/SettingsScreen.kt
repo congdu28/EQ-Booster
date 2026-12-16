@@ -5,9 +5,8 @@ import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,16 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,8 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,11 +47,14 @@ import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import com.congdu28.eqbooster.model.SessionMode
 import com.congdu28.eqbooster.model.ThemeMode
+import com.congdu28.eqbooster.ui.components.IosActionButton
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
 import com.congdu28.eqbooster.ui.components.IosHairlineDivider
 import com.congdu28.eqbooster.ui.components.IosLargeHeader
 import com.congdu28.eqbooster.ui.components.IosSectionHeader
 import com.congdu28.eqbooster.ui.components.IosSegmentedControl
+import com.congdu28.eqbooster.ui.components.IosToggleSwitch
+import com.congdu28.eqbooster.ui.components.iosPressable
 import com.congdu28.eqbooster.ui.theme.EqTheme
 import com.congdu28.eqbooster.update.UpdateReleaseInfo
 import com.congdu28.eqbooster.update.UpdateState
@@ -82,14 +80,15 @@ fun SettingsScreen(
 ) {
     val c = EqTheme.colors
     val context = LocalContext.current
+    val tabular = remember { TextStyle(fontFeatureSettings = "tnum") }
     var showEffectsList by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(c.background),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             IosLargeHeader(
@@ -105,7 +104,7 @@ fun SettingsScreen(
 
         item {
             IosGroupedCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "Chế độ hiển thị",
                         fontSize = 15.sp,
@@ -132,95 +131,78 @@ fun SettingsScreen(
                     c.accent.copy(alpha = 0.45f)
                 } else null
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "EQ Booster v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.textPrimary
-                            )
-                            val sub = when (updateState) {
-                                is UpdateState.Available -> "Có bản mới v${updateState.info.versionName} sẵn sàng tải"
-                                is UpdateState.Downloading -> "Đang tải v${updateState.info.versionName} (${(updateState.progressFraction * 100).toInt()}%)"
-                                is UpdateState.ReadyToInstall -> "Đã tải xong v${updateState.info.versionName}"
-                                is UpdateState.UpToDate -> "Bạn đang sử dụng phiên bản mới nhất"
-                                is UpdateState.Checking -> "Đang kiểm tra trên GitHub Releases..."
-                                is UpdateState.Error -> updateState.message
-                                UpdateState.Idle -> "Tự động kiểm tra bản phát hành mới từ GitHub"
-                            }
-                            Text(
-                                text = sub,
-                                fontSize = 12.sp,
-                                color = when (updateState) {
-                                    is UpdateState.Available -> c.accent
-                                    is UpdateState.ReadyToInstall -> c.green
-                                    is UpdateState.Error -> c.red
-                                    else -> c.textSecondary
-                                }
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "EQ Booster v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary,
+                            style = tabular
+                        )
+                        val sub = when (updateState) {
+                            is UpdateState.Available -> "Có bản mới v${updateState.info.versionName} sẵn sàng tải"
+                            is UpdateState.Downloading -> "Đang tải v${updateState.info.versionName} (${(updateState.progressFraction * 100).toInt()}%)"
+                            is UpdateState.ReadyToInstall -> "Đã tải xong v${updateState.info.versionName}"
+                            is UpdateState.UpToDate -> "Bạn đang sử dụng phiên bản mới nhất"
+                            is UpdateState.Checking -> "Đang kiểm tra trên GitHub Releases..."
+                            is UpdateState.Error -> updateState.message
+                            UpdateState.Idle -> "Tự động kiểm tra bản phát hành mới từ GitHub"
                         }
+                        Text(
+                            text = sub,
+                            fontSize = 12.sp,
+                            style = tabular,
+                            color = when (updateState) {
+                                is UpdateState.Available -> c.accent
+                                is UpdateState.ReadyToInstall -> c.green
+                                is UpdateState.Error -> c.red
+                                else -> c.textSecondary
+                            }
+                        )
                     }
 
                     if (updateState is UpdateState.Downloading) {
                         LinearProgressIndicator(
                             progress = { updateState.progressFraction.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                             color = c.accent,
                             trackColor = c.surfaceElevated
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         when (updateState) {
                             is UpdateState.Available -> {
-                                Button(
-                                    onClick = { onStartDownload(updateState.info) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Tải & Cài v${updateState.info.versionName}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                OutlinedButton(
-                                    onClick = onOpenUpdateDialog,
-                                    border = BorderStroke(0.8.dp, c.separator),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Chi tiết", fontSize = 12.sp, color = c.textPrimary)
-                                }
+                                IosActionButton(
+                                    label = "Tải & Cài v${updateState.info.versionName}",
+                                    isPrimary = true,
+                                    onClick = { onStartDownload(updateState.info) }
+                                )
+                                IosActionButton(
+                                    label = "Chi tiết",
+                                    isPrimary = false,
+                                    onClick = onOpenUpdateDialog
+                                )
                             }
 
                             is UpdateState.ReadyToInstall -> {
-                                Button(
+                                IosActionButton(
+                                    label = "Cài Đặt Ngay",
+                                    isPrimary = true,
                                     onClick = {
                                         if (updateState.needsInstallPermission) onOpenUpdateDialog() else onInstallApk()
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = c.green, contentColor = c.onAccent),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Cài Đặt Ngay", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                }
+                                    }
+                                )
                             }
 
                             else -> {
-                                OutlinedButton(
-                                    onClick = onCheckUpdates,
+                                IosActionButton(
+                                    label = if (updateState is UpdateState.Checking) "Đang kiểm tra..." else "Kiểm tra cập nhật",
+                                    isPrimary = false,
                                     enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading,
-                                    border = BorderStroke(0.8.dp, c.accent.copy(alpha = 0.55f)),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text(
-                                        text = if (updateState is UpdateState.Checking) "Đang kiểm tra..." else "Kiểm tra cập nhật",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = c.accent
-                                    )
-                                }
+                                    onClick = onCheckUpdates
+                                )
                             }
                         }
                     }
@@ -235,36 +217,37 @@ fun SettingsScreen(
 
         item {
             IosGroupedCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("Tối ưu DSP theo Chipset", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                             Text(hardwareInfo.dspProfile.tuningSummary, fontSize = 12.sp, color = c.textSecondary)
                         }
-                        Switch(
+                        IosToggleSwitch(
                             checked = settings.chipsetOptimizationEnabled,
-                            onCheckedChange = onChipsetOptChange,
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = c.green)
+                            onCheckedChange = onChipsetOptChange
                         )
                     }
 
                     IosHairlineDivider()
 
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Chip xử lý (SoC): ${hardwareInfo.socName}", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.textPrimary)
                         Text(
                             text = "DAC Đầu ra: ${hardwareInfo.outputCaps.maxSampleRateHz} Hz • ${hardwareInfo.outputCaps.bitDepthLabel} • ${hardwareInfo.outputCaps.channelCount} kênh" +
                                 if (hardwareInfo.outputCaps.isHiResCapable) " (Hi-Res)" else "",
                             fontSize = 12.sp,
+                            style = tabular,
                             color = if (hardwareInfo.outputCaps.isHiResCapable) c.green else c.textSecondary
                         )
                         Text(
                             text = "Module DSP: ${hardwareInfo.effects.size} (${if (hardwareInfo.hasVendorHardwareDsp) "Có bộ tăng tốc hãng/chip" else "AOSP chuẩn"})",
                             fontSize = 12.sp,
+                            style = tabular,
                             color = c.textSecondary
                         )
                     }
@@ -273,23 +256,26 @@ fun SettingsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(c.orange.copy(alpha = 0.12f))
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(c.warning.copy(alpha = 0.12f))
+                                .border(0.75.dp, c.warning.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = "Máy có sẵn: ${hardwareInfo.detectedSystemSuites.joinToString(", ")}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = c.orange
+                                color = c.warning
                             )
                             Text(
                                 text = "Nếu nghe bị chồng hiệu ứng, hãy tắt EQ trong bộ âm thanh gốc hoặc dùng chế độ \"Theo từng App\".",
                                 fontSize = 11.sp,
                                 color = c.textSecondary
                             )
-                            OutlinedButton(
+                            IosActionButton(
+                                label = "Mở Bộ Hiệu Ứng Gốc",
+                                isPrimary = false,
                                 onClick = {
                                     val launched = runCatching {
                                         context.startActivity(
@@ -305,47 +291,35 @@ fun SettingsScreen(
                                             )
                                         }
                                     }
-                                },
-                                border = BorderStroke(0.8.dp, c.orange),
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text("Mở Bộ Hiệu Ứng Gốc", fontSize = 11.sp, color = c.orange)
-                            }
+                                }
+                            )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        IosActionButton(
+                            label = if (showEffectsList) "Ẩn danh sách DSP" else "Xem DSP phần cứng (${hardwareInfo.effects.size})",
+                            isPrimary = false,
                             onClick = { showEffectsList = !showEffectsList },
-                            modifier = Modifier.weight(1f),
-                            border = BorderStroke(0.8.dp, c.separator),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = if (showEffectsList) "Ẩn danh sách DSP" else "Xem DSP phần cứng (${hardwareInfo.effects.size})",
-                                fontSize = 12.sp,
-                                color = c.textPrimary
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onRefreshHardware,
-                            border = BorderStroke(0.8.dp, c.accent.copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Quét lại", fontSize = 12.sp, color = c.accent)
-                        }
+                            modifier = Modifier.weight(1f)
+                        )
+                        IosActionButton(
+                            label = "Quét lại",
+                            isPrimary = false,
+                            onClick = onRefreshHardware
+                        )
                     }
 
                     if (showEffectsList) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             hardwareInfo.effects.forEach { eff ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(c.background)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(c.canvasBackground)
+                                        .border(0.75.dp, c.separator, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -355,9 +329,9 @@ fun SettingsScreen(
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(CircleShape)
                                             .background(if (eff.isVendorHardware) c.accentSoft else c.surfaceElevated)
-                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
                                     ) {
                                         Text(
                                             text = eff.vendorTag,
@@ -380,19 +354,19 @@ fun SettingsScreen(
         }
 
         item {
-            IosGroupedCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+            IosGroupedCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                 SessionMode.entries.forEachIndexed { idx, mode ->
                     if (idx > 0) IosHairlineDivider()
                     val selected = settings.sessionMode == mode
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSessionModeChange(mode) }
-                            .padding(vertical = 10.dp),
+                            .iosPressable(hapticOnClick = true) { onSessionModeChange(mode) }
+                            .padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = mode.label,
                                 fontSize = 14.sp,
@@ -415,19 +389,19 @@ fun SettingsScreen(
         }
 
         item {
-            IosGroupedCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+            IosGroupedCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                 EngineMode.entries.forEachIndexed { idx, mode ->
                     if (idx > 0) IosHairlineDivider()
                     val selected = settings.engineMode == mode
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onEngineModeChange(mode) }
-                            .padding(vertical = 10.dp),
+                            .iosPressable(hapticOnClick = true) { onEngineModeChange(mode) }
+                            .padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text(
                                 text = mode.label,
                                 fontSize = 14.sp,
@@ -450,44 +424,42 @@ fun SettingsScreen(
         }
 
         item {
-            IosGroupedCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            IosGroupedCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text("Tự đổi cấu hình theo đầu ra", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         Text("Lưu riêng cấu hình cho Loa ngoài, Tai nghe dây và Bluetooth.", fontSize = 12.sp, color = c.textSecondary)
                     }
-                    Switch(
+                    IosToggleSwitch(
                         checked = settings.autoSwitchByOutput,
-                        onCheckedChange = onAutoSwitchChange,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = c.green)
+                        onCheckedChange = onAutoSwitchChange
                     )
                 }
 
                 IosHairlineDivider()
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text("Tự bật EQ khi khởi động máy", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
                         Text("Tự động chạy nền sau khi bật nguồn điện thoại.", fontSize = 12.sp, color = c.textSecondary)
                     }
-                    Switch(
+                    IosToggleSwitch(
                         checked = settings.autoStartOnBoot,
-                        onCheckedChange = onAutoBootChange,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = c.green)
+                        onCheckedChange = onAutoBootChange
                     )
                 }
 
                 IosHairlineDivider()
 
-                Column(modifier = Modifier.padding(top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.padding(top = 10.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Giữ chạy ngầm ổn định (Xiaomi / OPPO / Samsung)",
                         fontSize = 14.sp,
@@ -499,7 +471,9 @@ fun SettingsScreen(
                         fontSize = 12.sp,
                         color = c.textSecondary
                     )
-                    OutlinedButton(
+                    IosActionButton(
+                        label = "Mở Cài Đặt Tiết Kiệm Pin",
+                        isPrimary = false,
                         onClick = {
                             val opened = runCatching {
                                 context.startActivity(
@@ -517,12 +491,8 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                        },
-                        border = BorderStroke(0.8.dp, c.accent.copy(alpha = 0.55f)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Mở Cài Đặt Tiết Kiệm Pin", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.accent)
-                    }
+                        }
+                    )
                 }
             }
         }
@@ -534,21 +504,22 @@ fun SettingsScreen(
 
         item {
             IosGroupedCard {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Thiết bị: ${detectedDevice.displayName} • Android SDK ${Build.VERSION.SDK_INT}", fontSize = 12.sp, color = c.textSecondary)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Thiết bị: ${detectedDevice.displayName} • Android SDK ${Build.VERSION.SDK_INT}", fontSize = 12.sp, color = c.textSecondary, style = tabular)
                     Text("Engine đang chạy: ${runtimeState.activeEngineLabel}", fontSize = 12.sp, color = c.textSecondary)
                     Text(
                         text = "Luồng âm thanh: Global=${if (runtimeState.globalSessionAttached) "Có" else "Không"} • App sessions=${runtimeState.attachedSessionsCount}",
                         fontSize = 12.sp,
-                        color = c.textSecondary
+                        color = c.textSecondary,
+                        style = tabular
                     )
                     runtimeState.lastError?.let { err ->
-                        Text("Ghi chú kỹ thuật: $err", fontSize = 11.sp, color = c.orange)
+                        Text("Ghi chú kỹ thuật: $err", fontSize = 11.sp, color = c.warning)
                     }
                 }
             }
         }
 
-        item { Spacer(modifier = Modifier.height(10.dp)) }
+        item { Spacer(modifier = Modifier.height(12.dp)) }
     }
 }

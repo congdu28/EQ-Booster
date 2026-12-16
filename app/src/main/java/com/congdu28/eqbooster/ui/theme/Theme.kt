@@ -23,11 +23,11 @@ data class EqPalette(
     val surfaceElevated: Color,
     val canvasBackground: Color,
     val separator: Color,
+    val gridLine: Color,
     val accent: Color,
     val accentSoft: Color,
-    val orange: Color,
     val green: Color,
-    val purple: Color,
+    val warning: Color,
     val red: Color,
     val textPrimary: Color,
     val textSecondary: Color,
@@ -41,18 +41,18 @@ val LightEqPalette = EqPalette(
     background = Color(0xFFF2F2F7),
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFE5E5EA),
-    canvasBackground = Color(0xFFF8F8FB),
-    separator = Color(0xFFD1D1D6),
+    canvasBackground = Color(0xFFF7F7FA),
+    separator = Color(0x14000000),
+    gridLine = Color(0x0F000000),
     accent = Color(0xFF007AFF),
-    accentSoft = Color(0x1A007AFF),
-    orange = Color(0xFFFF9500),
+    accentSoft = Color(0x18007AFF),
     green = Color(0xFF34C759),
-    purple = Color(0xFFAF52DE),
+    warning = Color(0xFFFF9500),
     red = Color(0xFFFF3B30),
     textPrimary = Color(0xFF000000),
     textSecondary = Color(0xFF6C6C70),
-    textTertiary = Color(0xFF8E8E93),
-    tabBarBackground = Color(0xFFF9F9FB),
+    textTertiary = Color(0xFFAEAEB2),
+    tabBarBackground = Color(0xF5F9F9FB),
     onAccent = Color(0xFFFFFFFF)
 )
 
@@ -61,18 +61,18 @@ val DarkEqPalette = EqPalette(
     background = Color(0xFF000000),
     surface = Color(0xFF1C1C1E),
     surfaceElevated = Color(0xFF2C2C2E),
-    canvasBackground = Color(0xFF121214),
-    separator = Color(0xFF38383A),
+    canvasBackground = Color(0xFF141416),
+    separator = Color(0x17FFFFFF),
+    gridLine = Color(0x0FFFFFFF),
     accent = Color(0xFF0A84FF),
     accentSoft = Color(0x240A84FF),
-    orange = Color(0xFFFF9F0A),
     green = Color(0xFF30D158),
-    purple = Color(0xFFBF5AF2),
+    warning = Color(0xFFFF9F0A),
     red = Color(0xFFFF453A),
     textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFF98989F),
+    textSecondary = Color(0xFF8E8E93),
     textTertiary = Color(0xFF636366),
-    tabBarBackground = Color(0xFF161618),
+    tabBarBackground = Color(0xF2121214),
     onAccent = Color(0xFFFFFFFF)
 )
 
@@ -104,7 +104,7 @@ fun EqBoosterTheme(
         darkColorScheme(
             primary = palette.accent,
             onPrimary = palette.onAccent,
-            secondary = palette.orange,
+            secondary = palette.accent,
             onSecondary = palette.onAccent,
             background = palette.background,
             onBackground = palette.textPrimary,
@@ -119,7 +119,7 @@ fun EqBoosterTheme(
         lightColorScheme(
             primary = palette.accent,
             onPrimary = palette.onAccent,
-            secondary = palette.orange,
+            secondary = palette.accent,
             onSecondary = palette.onAccent,
             background = palette.background,
             onBackground = palette.textPrimary,
@@ -134,15 +134,15 @@ fun EqBoosterTheme(
 
     val typography = Typography(
         headlineMedium = TextStyle(
-            fontSize = 28.sp,
+            fontSize = 30.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp,
+            letterSpacing = (-0.6).sp,
             color = palette.textPrimary
         ),
         titleMedium = TextStyle(
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.2).sp,
+            letterSpacing = (-0.25).sp,
             color = palette.textPrimary
         ),
         bodyMedium = TextStyle(

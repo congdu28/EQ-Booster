@@ -1,44 +1,64 @@
 package com.congdu28.eqbooster.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,6 +71,42 @@ import com.congdu28.eqbooster.update.UpdateState
 import kotlin.math.cos
 import kotlin.math.sin
 
+fun Modifier.iosPressable(
+    enabled: Boolean = true,
+    scaleDown: Float = 0.96f,
+    alphaDown: Float = 0.72f,
+    hapticOnClick: Boolean = false,
+    onClick: () -> Unit
+): Modifier = composed {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) scaleDown else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "iosPressScale"
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (pressed && enabled) alphaDown else if (enabled) 1f else 0.5f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "iosPressAlpha"
+    )
+
+    this
+        .scale(scale)
+        .alpha(alpha)
+        .clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null
+        ) {
+            if (hapticOnClick) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            onClick()
+        }
+}
+
 @Composable
 fun IosLargeHeader(
     title: String,
@@ -61,16 +117,16 @@ fun IosLargeHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
+            .padding(top = 4.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
-                fontSize = 30.sp,
+                fontSize = 31.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp,
+                letterSpacing = (-0.7).sp,
                 color = c.textPrimary
             )
             if (!subtitle.isNullOrBlank()) {
@@ -79,7 +135,8 @@ fun IosLargeHeader(
                     fontSize = 13.sp,
                     color = c.textSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
         }
@@ -98,9 +155,9 @@ fun IosSectionHeader(
         text = title.uppercase(),
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.5.sp,
         color = EqTheme.colors.textSecondary,
-        modifier = modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp)
     )
 }
 
@@ -108,18 +165,18 @@ fun IosSectionHeader(
 fun IosGroupedCard(
     modifier: Modifier = Modifier,
     highlightBorderColor: Color? = null,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(20.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = EqTheme.colors
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = c.surface),
-        shape = RoundedCornerShape(18.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (c.isDark) 0.dp else 0.5.dp),
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(
-            width = if (highlightBorderColor != null) 1.dp else 0.5.dp,
-            color = highlightBorderColor ?: c.separator.copy(alpha = 0.55f)
+            width = if (highlightBorderColor != null) 1.dp else 0.75.dp,
+            color = highlightBorderColor ?: c.separator
         )
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
@@ -131,8 +188,223 @@ fun IosHairlineDivider(startIndent: Dp = 0.dp) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startIndent),
         thickness = 0.5.dp,
-        color = EqTheme.colors.separator.copy(alpha = 0.7f)
+        color = EqTheme.colors.separator
     )
+}
+
+@Composable
+fun IosToggleSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) c.green else c.surfaceElevated,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "iosSwitchTrack"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 22.dp else 2.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "iosSwitchThumb"
+    )
+
+    Box(
+        modifier = modifier
+            .size(width = 51.dp, height = 31.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(0.75.dp, if (checked) c.green else c.separator, CircleShape)
+            .iosPressable(scaleDown = 0.94f, alphaDown = 0.9f, hapticOnClick = true) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(27.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+@Composable
+fun IosThinSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentValue by rememberUpdatedState(value)
+
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val zeroIncluded = 0f > valueRange.start && 0f < valueRange.endInclusive
+    val zeroFraction = ((0f - valueRange.start) / span).coerceIn(0f, 1f)
+
+    val thumbRadiusScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.15f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "sliderThumbScale"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(valueRange) {
+                detectTapGestures { offset ->
+                    val padPx = 11.dp.toPx()
+                    val usable = (widthPx - padPx * 2f).coerceAtLeast(1f)
+                    val nextFrac = ((offset.x - padPx) / usable).coerceIn(0f, 1f)
+                    val nextVal = valueRange.start + nextFrac * span
+                    if (zeroIncluded && ((currentValue < 0f && nextVal >= 0f) || (currentValue > 0f && nextVal <= 0f))) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    currentOnValueChange(nextVal)
+                }
+            }
+            .pointerInput(valueRange) {
+                detectHorizontalDragGestures(
+                    onDragStart = { startOffset ->
+                        isDragging = true
+                        val padPx = 11.dp.toPx()
+                        val usable = (widthPx - padPx * 2f).coerceAtLeast(1f)
+                        dragFraction = ((startOffset.x - padPx) / usable).coerceIn(0f, 1f)
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val padPx = 11.dp.toPx()
+                        val usable = (widthPx - padPx * 2f).coerceAtLeast(1f)
+                        val prevVal = valueRange.start + dragFraction * span
+                        dragFraction = (dragFraction + dragAmount / usable).coerceIn(0f, 1f)
+                        val nextVal = valueRange.start + dragFraction * span
+
+                        if (zeroIncluded && ((prevVal < 0f && nextVal >= 0f) || (prevVal > 0f && nextVal <= 0f))) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        currentOnValueChange(nextVal)
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+            val pad = 11.dp.toPx()
+            val cy = size.height / 2f
+            val startX = pad
+            val endX = (size.width - pad).coerceAtLeast(startX + 1f)
+            val usableW = endX - startX
+            val trackStroke = 4.dp.toPx()
+
+            // Background thin track
+            drawLine(
+                color = if (c.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
+                start = Offset(startX, cy),
+                end = Offset(endX, cy),
+                strokeWidth = trackStroke,
+                cap = StrokeCap.Round
+            )
+
+            // Center 0 dB tick if bidirectional range
+            if (zeroIncluded) {
+                val zeroX = startX + usableW * zeroFraction
+                drawLine(
+                    color = c.textTertiary.copy(alpha = 0.6f),
+                    start = Offset(zeroX, cy - 5.dp.toPx()),
+                    end = Offset(zeroX, cy + 5.dp.toPx()),
+                    strokeWidth = 1.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            val activeStartX = if (zeroIncluded) startX + usableW * zeroFraction else startX
+            val thumbX = startX + usableW * fraction
+
+            // Soft glowing outer halo on active segment
+            drawLine(
+                color = c.accent.copy(alpha = 0.28f),
+                start = Offset(activeStartX, cy),
+                end = Offset(thumbX, cy),
+                strokeWidth = 9.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            // Crisp active track
+            drawLine(
+                color = c.accent,
+                start = Offset(activeStartX, cy),
+                end = Offset(thumbX, cy),
+                strokeWidth = trackStroke,
+                cap = StrokeCap.Round
+            )
+
+            // Pure white circular thumb
+            val radius = 10.5.dp.toPx() * thumbRadiusScale
+            drawCircle(
+                color = Color.Black.copy(alpha = if (c.isDark) 0.45f else 0.18f),
+                radius = radius + 1.dp.toPx(),
+                center = Offset(thumbX, cy + 1.dp.toPx())
+            )
+            drawCircle(
+                color = Color.White,
+                radius = radius,
+                center = Offset(thumbX, cy)
+            )
+        }
+    }
+}
+
+@Composable
+fun IosPillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    val bg by animateColorAsState(
+        targetValue = if (selected) c.accent else c.surfaceElevated,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "iosPillBg"
+    )
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(bg)
+            .border(
+                width = 0.75.dp,
+                color = if (selected) c.accent else c.separator,
+                shape = CircleShape
+            )
+            .iosPressable(hapticOnClick = true, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) c.onAccent else c.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
@@ -158,7 +430,7 @@ fun IosSegmentedControl(
                     .weight(1f)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (selected) c.surface else Color.Transparent)
-                    .clickable { onSelect(idx) }
+                    .iosPressable(scaleDown = 0.98f, hapticOnClick = true) { onSelect(idx) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -183,15 +455,48 @@ fun IosStatusPill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(tint.copy(alpha = 0.13f))
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 11.dp, vertical = 5.dp)
     ) {
         Text(
             text = label,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun IosActionButton(
+    label: String,
+    isPrimary: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isPrimary) c.accent else c.surfaceElevated)
+            .border(
+                width = 0.75.dp,
+                color = if (isPrimary) c.accent else c.separator,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .iosPressable(enabled = enabled, hapticOnClick = true, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isPrimary) c.onAccent else c.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -213,12 +518,12 @@ fun IosBottomTabBar(
             .background(c.tabBarBackground)
             .navigationBarsPadding()
     ) {
-        HorizontalDivider(thickness = 0.5.dp, color = c.separator.copy(alpha = 0.7f))
+        HorizontalDivider(thickness = 0.5.dp, color = c.separator)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(60.dp)
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -228,8 +533,7 @@ fun IosBottomTabBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectTab(idx) }
+                        .iosPressable(scaleDown = 0.94f, hapticOnClick = true) { onSelectTab(idx) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -360,6 +664,7 @@ fun AppUpdateDialog(
     onDismiss: () -> Unit
 ) {
     val c = EqTheme.colors
+    val tabular = TextStyle(fontFeatureSettings = "tnum")
 
     AlertDialog(
         onDismissRequest = {
@@ -380,12 +685,12 @@ fun AppUpdateDialog(
             Text(titleText, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.textPrimary)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (updateState) {
                     is UpdateState.Checking -> {
                         Text("Đang kết nối GitHub Releases...", fontSize = 13.sp, color = c.textSecondary)
                         LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)),
+                            modifier = Modifier.fillMaxWidth().clip(CircleShape),
                             color = c.accent,
                             trackColor = c.surfaceElevated
                         )
@@ -395,25 +700,28 @@ fun AppUpdateDialog(
                         Text(
                             "EQ Booster v${updateState.currentVersion} là phiên bản mới nhất hiện tại.",
                             fontSize = 13.sp,
-                            color = c.textSecondary
+                            color = c.textSecondary,
+                            style = tabular
                         )
                     }
 
                     is UpdateState.Available -> {
                         val info = updateState.info
                         Text(
-                            "Phiên bản hiện tại: v$currentVersion → Mới: v${info.versionName} (${AppUpdater.formatFileSize(info.apkSizeBytes)})",
+                            "Hiện tại: v$currentVersion → Mới: v${info.versionName} (${AppUpdater.formatFileSize(info.apkSizeBytes)})",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = c.accent
+                            color = c.accent,
+                            style = tabular
                         )
                         if (info.releaseNotes.isNotBlank()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(c.background)
-                                    .padding(10.dp)
+                                    .border(0.75.dp, c.separator, RoundedCornerShape(14.dp))
+                                    .padding(12.dp)
                             ) {
                                 Text(
                                     text = info.releaseNotes.take(450),
@@ -429,18 +737,20 @@ fun AppUpdateDialog(
                         Text(
                             "Đang tải ${updateState.info.apkFileName} ($pct%)",
                             fontSize = 13.sp,
-                            color = c.textPrimary
+                            color = c.textPrimary,
+                            style = tabular
                         )
                         LinearProgressIndicator(
                             progress = { updateState.progressFraction.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(999.dp)),
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                             color = c.accent,
                             trackColor = c.surfaceElevated
                         )
                         Text(
                             "${AppUpdater.formatFileSize(updateState.downloadedBytes)} / ${AppUpdater.formatFileSize(updateState.totalBytes)}",
-                            fontSize = 11.sp,
-                            color = c.textSecondary
+                            fontSize = 12.sp,
+                            color = c.textSecondary,
+                            style = tabular
                         )
                     }
 
@@ -449,13 +759,14 @@ fun AppUpdateDialog(
                             "Đã tải xong ${updateState.info.apkFileName} (${AppUpdater.formatFileSize(updateState.apkFile.length())}).",
                             fontSize = 13.sp,
                             color = c.green,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            style = tabular
                         )
                         if (updateState.needsInstallPermission) {
                             Text(
                                 "Android yêu cầu bật quyền \"Cho phép cài đặt từ nguồn này\" cho EQ Booster ở lần cập nhật trực tiếp đầu tiên.",
                                 fontSize = 12.sp,
-                                color = c.orange
+                                color = c.warning
                             )
                         } else {
                             Text(
@@ -471,7 +782,7 @@ fun AppUpdateDialog(
                     }
 
                     UpdateState.Idle -> {
-                        Text("Phiên bản hiện tại: v$currentVersion", fontSize = 13.sp, color = c.textSecondary)
+                        Text("Phiên bản hiện tại: v$currentVersion", fontSize = 13.sp, color = c.textSecondary, style = tabular)
                     }
                 }
             }
@@ -479,57 +790,60 @@ fun AppUpdateDialog(
         confirmButton = {
             when (updateState) {
                 is UpdateState.Available -> {
-                    Button(
-                        onClick = { onStartDownload(updateState.info) },
-                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Tải & Cài Đặt", fontWeight = FontWeight.SemiBold)
-                    }
+                    IosActionButton(
+                        label = "Tải & Cài Đặt",
+                        isPrimary = true,
+                        onClick = { onStartDownload(updateState.info) }
+                    )
                 }
 
                 is UpdateState.ReadyToInstall -> {
                     if (updateState.needsInstallPermission) {
-                        Button(
-                            onClick = onOpenInstallPermission,
-                            colors = ButtonDefaults.buttonColors(containerColor = c.orange, contentColor = c.onAccent),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Cấp Quyền Cài APK", fontWeight = FontWeight.SemiBold)
-                        }
+                        IosActionButton(
+                            label = "Cấp Quyền Cài APK",
+                            isPrimary = true,
+                            onClick = onOpenInstallPermission
+                        )
                     } else {
-                        Button(
-                            onClick = onInstallApk,
-                            colors = ButtonDefaults.buttonColors(containerColor = c.green, contentColor = c.onAccent),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Cài Đặt Ngay", fontWeight = FontWeight.SemiBold)
-                        }
+                        IosActionButton(
+                            label = "Cài Đặt Ngay",
+                            isPrimary = true,
+                            onClick = onInstallApk
+                        )
                     }
                 }
 
                 is UpdateState.Error -> {
-                    Button(
-                        onClick = onRetryCheck,
-                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.onAccent),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Thử lại")
-                    }
+                    IosActionButton(
+                        label = "Thử lại",
+                        isPrimary = true,
+                        onClick = onRetryCheck
+                    )
                 }
 
                 else -> {
-                    TextButton(onClick = onDismiss) {
-                        Text("Đóng", color = c.accent)
-                    }
+                    Text(
+                        text = "Đóng",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.accent,
+                        modifier = Modifier
+                            .iosPressable(hapticOnClick = true, onClick = onDismiss)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
             }
         },
         dismissButton = {
             if (updateState is UpdateState.Available || updateState is UpdateState.ReadyToInstall || updateState is UpdateState.Error) {
-                TextButton(onClick = onDismiss) {
-                    Text("Để sau", color = c.textSecondary)
-                }
+                Text(
+                    text = "Để sau",
+                    fontSize = 14.sp,
+                    color = c.textSecondary,
+                    modifier = Modifier
+                        .iosPressable(onClick = onDismiss)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
             }
         }
     )
