@@ -25,22 +25,35 @@ import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
 
 class EqForegroundService : Service() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Dedicated sequential worker thread keeps native AudioFlinger IPC off Main Thread and avoids race conditions
+    private val dspExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "EqDspWorker").apply { priority = Thread.NORM_PRIORITY }
+    }
+    private val dspDispatcher = dspExecutor.asCoroutineDispatcher()
+    private val serviceScope = CoroutineScope(SupervisorJob() + dspDispatcher)
+
     private lateinit var repository: EqRepository
     private val sessionManager = AudioSessionManager()
     private lateinit var outputMonitor: OutputRouteMonitor
 
+    @Volatile
     private var currentRouteSnapshot = OutputRouteSnapshot(OutputRoute.SPEAKER, "Loa điện thoại")
+
+    @Volatile
     private var currentHardwareInfo: HardwareAudioInfo? = null
+
+    @Volatile
     private var isBypassed = false
     private var receiverRegistered = false
     private var lastNotificationKey: String? = null
@@ -49,18 +62,19 @@ class EqForegroundService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent == null) return
             val sessionId = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, AudioEffect.ERROR)
+            val action = intent.action ?: return
             if (sessionId <= 0) return
 
-            val snapshot = when (intent.action) {
-                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
-                    sessionManager.onSessionOpened(sessionId)
+            serviceScope.launch {
+                val snapshot = when (action) {
+                    AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION ->
+                        sessionManager.onSessionOpened(sessionId)
+                    AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION ->
+                        sessionManager.onSessionClosed(sessionId)
+                    else -> return@launch
                 }
-                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> {
-                    sessionManager.onSessionClosed(sessionId)
-                }
-                else -> return
+                publishRuntimeState(snapshot)
             }
-            publishRuntimeState(snapshot)
         }
     }
 
@@ -68,14 +82,17 @@ class EqForegroundService : Service() {
         super.onCreate()
         repository = EqRepository.getInstance(this)
         createNotificationChannel()
+        promoteToForeground()
 
         outputMonitor = OutputRouteMonitor(this) { routeSnap ->
-            currentRouteSnapshot = routeSnap
-            refreshHardwareSnapshot(routeSnap.route)
-            if (repository.settings.value.activeOutputRoute != routeSnap.route) {
-                repository.setActiveOutputRoute(routeSnap.route)
-            } else {
-                applyRepositorySettings()
+            serviceScope.launch {
+                currentRouteSnapshot = routeSnap
+                refreshHardwareSnapshot(routeSnap.route)
+                if (repository.settings.value.activeOutputRoute != routeSnap.route) {
+                    repository.setActiveOutputRoute(routeSnap.route)
+                } else {
+                    applyRepositorySettings()
+                }
             }
         }
         outputMonitor.start()
@@ -93,13 +110,12 @@ class EqForegroundService : Service() {
         receiverRegistered = true
 
         serviceScope.launch {
+            // StateFlow is natively conflated; pacing collects at ~50Hz max during slider drags
             repository.settings.collect {
                 applyRepositorySettings()
+                delay(20L)
             }
         }
-
-        promoteToForeground()
-        applyRepositorySettings()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,15 +124,37 @@ class EqForegroundService : Service() {
             ACTION_TOGGLE_MASTER -> {
                 val next = !repository.settings.value.isMasterEnabled
                 repository.setMasterEnabled(next)
+                if (!next) {
+                    serviceScope.launch {
+                        sessionManager.releaseAll()
+                        publishRuntimeState(
+                            ServiceRuntimeState(
+                                isServiceRunning = false,
+                                isMasterEnabled = false,
+                                activeEngineLabel = "Đang tạm nghỉ",
+                                activeOutputRoute = currentRouteSnapshot.route,
+                                outputDeviceName = currentRouteSnapshot.deviceName,
+                                statusMessage = "EQ đang tắt"
+                            )
+                        )
+                        EqQuickSettingsTileService.requestSync(this@EqForegroundService)
+                        stopSelf()
+                    }
+                    return START_NOT_STICKY
+                }
                 EqQuickSettingsTileService.requestSync(this)
             }
             ACTION_BYPASS_ON -> {
-                isBypassed = true
-                publishRuntimeState(sessionManager.setBypassed(true))
+                serviceScope.launch {
+                    isBypassed = true
+                    publishRuntimeState(sessionManager.setBypassed(true))
+                }
             }
             ACTION_BYPASS_OFF -> {
-                isBypassed = false
-                publishRuntimeState(sessionManager.setBypassed(false))
+                serviceScope.launch {
+                    isBypassed = false
+                    publishRuntimeState(sessionManager.setBypassed(false))
+                }
             }
             ACTION_STOP_SERVICE -> {
                 repository.setMasterEnabled(false)
@@ -125,7 +163,9 @@ class EqForegroundService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                applyRepositorySettings()
+                serviceScope.launch {
+                    applyRepositorySettings()
+                }
             }
         }
         return START_STICKY
@@ -139,8 +179,10 @@ class EqForegroundService : Service() {
         if (::outputMonitor.isInitialized) {
             outputMonitor.stop()
         }
-        sessionManager.releaseAll()
         serviceScope.cancel()
+        runCatching { sessionManager.releaseAll() }
+        runCatching { dspDispatcher.close() }
+        dspExecutor.shutdownNow()
         _runtimeState.value = _runtimeState.value.copy(
             isServiceRunning = false,
             attachedSessionsCount = 0,
@@ -201,7 +243,7 @@ class EqForegroundService : Service() {
         } ?: ""
 
         _runtimeState.value = ServiceRuntimeState(
-            isServiceRunning = true,
+            isServiceRunning = settings.isMasterEnabled,
             isMasterEnabled = settings.isMasterEnabled,
             isBypassed = isBypassed,
             activeEngineLabel = snapshot.activeEngineLabel,
@@ -216,6 +258,10 @@ class EqForegroundService : Service() {
             statusMessage = snapshot.statusMessage,
             lastError = snapshot.lastError
         )
+    }
+
+    private fun publishRuntimeState(state: ServiceRuntimeState) {
+        _runtimeState.value = state
     }
 
     private fun promoteToForeground() {
@@ -341,11 +387,11 @@ class EqForegroundService : Service() {
             if (!_runtimeState.value.isServiceRunning) return
             val action = if (bypassed) ACTION_BYPASS_ON else ACTION_BYPASS_OFF
             val intent = Intent(context, EqForegroundService::class.java).setAction(action)
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
 
         fun stopService(context: Context) {
-            context.stopService(Intent(context, EqForegroundService::class.java))
+            runCatching { context.stopService(Intent(context, EqForegroundService::class.java)) }
         }
     }
 }

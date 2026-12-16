@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,15 +73,17 @@ fun DeviceProfilesScreen(
         listOf("all" to "Tất cả") + unique
     }
 
-    val filteredProfiles = remember(profiles, searchQuery, selectedBrandId) {
-        val q = searchQuery.trim().lowercase()
-        profiles.filter { profile ->
-            val brandOk = selectedBrandId == "all" || profile.brandId == selectedBrandId
-            val queryOk = q.isEmpty() ||
-                profile.brandName.lowercase().contains(q) ||
-                profile.modelName.lowercase().contains(q) ||
-                profile.description.lowercase().contains(q)
-            brandOk && queryOk
+    val filteredProfiles by remember(profiles) {
+        derivedStateOf {
+            val q = searchQuery.trim().lowercase()
+            profiles.filter { profile ->
+                val brandOk = selectedBrandId == "all" || profile.brandId == selectedBrandId
+                val queryOk = q.isEmpty() ||
+                    profile.brandName.lowercase().contains(q) ||
+                    profile.modelName.lowercase().contains(q) ||
+                    profile.description.lowercase().contains(q)
+                brandOk && queryOk
+            }
         }
     }
 
@@ -91,7 +94,7 @@ fun DeviceProfilesScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
+        item(key = "dev_header") {
             IosLargeHeader(
                 title = "Thiết bị",
                 subtitle = "Tối ưu đường cong âm học theo từng dòng máy & tai nghe"
@@ -99,7 +102,7 @@ fun DeviceProfilesScreen(
         }
 
         // Auto-detected Device Card
-        item {
+        item(key = "dev_detected_card") {
             val matched = detectedDevice.matchedProfile
             IosGroupedCard(highlightBorderColor = c.accent.copy(alpha = 0.35f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -149,7 +152,7 @@ fun DeviceProfilesScreen(
         }
 
         // iOS Search Bar
-        item {
+        item(key = "dev_search_bar") {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -172,9 +175,9 @@ fun DeviceProfilesScreen(
         }
 
         // Pill-Shaped Brand Filter Row
-        item {
+        item(key = "dev_brand_row") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(brands) { (brandId, brandLabel) ->
+                items(brands, key = { it.first }) { (brandId, brandLabel) ->
                     IosPillChip(
                         label = brandLabel,
                         selected = brandId == selectedBrandId,
@@ -184,7 +187,7 @@ fun DeviceProfilesScreen(
             }
         }
 
-        item {
+        item(key = "dev_list_header") {
             IosSectionHeader(
                 title = "Danh sách cấu hình",
                 trailingText = "${filteredProfiles.size} mẫu"

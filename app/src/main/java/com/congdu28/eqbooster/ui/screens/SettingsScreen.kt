@@ -728,6 +728,7 @@ private fun IosExpandableRow(
                 color = if (highlightSummary) c.accent else c.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFeatureSettings = "tnum"),
                 modifier = Modifier.padding(end = 2.dp)
             )
             Text(

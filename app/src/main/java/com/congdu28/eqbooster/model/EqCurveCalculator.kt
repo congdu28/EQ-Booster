@@ -11,6 +11,9 @@ import kotlin.math.roundToInt
 
 object EqCurveCalculator {
     private const val SHARE_PREFIX = "EQB1:"
+    private const val MAX_SHARE_CODE_LENGTH = 4096
+    private const val MAX_DECODED_BYTES = 3072
+    private const val MAX_PRESET_NAME_LENGTH = 48
 
     fun computeEffectiveBands(
         deviceCurve: List<Float>,
@@ -142,39 +145,55 @@ object EqCurveCalculator {
 
     fun decodeShareCode(rawCode: String): Pair<String, EqProfileSettings>? {
         val trimmed = rawCode.trim()
-        if (!trimmed.startsWith(SHARE_PREFIX)) return null
+        if (trimmed.length > MAX_SHARE_CODE_LENGTH || !trimmed.startsWith(SHARE_PREFIX)) return null
         val payload = trimmed.removePrefix(SHARE_PREFIX).trim()
         if (payload.isEmpty()) return null
 
         return try {
             val decodedBytes = Base64.getUrlDecoder().decode(payload)
+            if (decodedBytes.isEmpty() || decodedBytes.size > MAX_DECODED_BYTES) return null
             val json = JSONObject(String(decodedBytes, StandardCharsets.UTF_8))
-            val name = json.optString("n", "Preset chia sẻ").ifBlank { "Preset chia sẻ" }
+            val name = sanitizePresetName(json.optString("n", "Preset chia sẻ"))
             val bandsJson = json.optJSONArray("g")
             val bands = List(EQ_BAND_COUNT) { idx ->
                 val raw = bandsJson?.optDouble(idx, 0.0)?.toFloat() ?: 0f
-                raw.coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+                raw.finiteOrDefault(0f).coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
             }
             val settings = EqProfileSettings(
-                boostModeId = json.optString("m", "custom_pro"),
-                deviceProfileId = json.optString("d", "universal_stereo"),
-                audioBrandTuningId = json.optString("bt", "none"),
-                audioBrandTuningIntensity = json.optDouble("bi", 1.0).toFloat().coerceIn(0f, 1f),
+                boostModeId = json.optString("m", "custom_pro").ifBlank { "custom_pro" },
+                deviceProfileId = json.optString("d", "universal_stereo").ifBlank { "universal_stereo" },
+                audioBrandTuningId = json.optString("bt", "none").ifBlank { "none" },
+                audioBrandTuningIntensity = json.optDouble("bi", 1.0).toFloat()
+                    .finiteOrDefault(1.0f).coerceIn(0f, 1f),
                 manualEqEnabled = json.optBoolean("meq", true),
-                preAmpDb = json.optDouble("p", 0.0).toFloat().coerceIn(-6f, 12f),
+                preAmpDb = json.optDouble("p", 0.0).toFloat()
+                    .finiteOrDefault(0f).coerceIn(-6f, 12f),
                 userBandGainsDb = bands,
                 bassBoostStrength = json.optInt("b", 0).coerceIn(0, 1000),
                 trebleBoostStrength = json.optInt("tr", 0).coerceIn(0, 1000),
                 loudnessBoostMb = json.optInt("l", 0).coerceIn(0, 1000),
                 virtualizerStrength = json.optInt("v", 0).coerceIn(0, 1000),
                 limiterEnabled = json.optBoolean("lim", true),
-                limiterThresholdDb = json.optDouble("lt", -1.0).toFloat().coerceIn(-6f, 0f),
-                channelBalance = json.optDouble("bal", 0.0).toFloat().coerceIn(-1f, 1f)
+                limiterThresholdDb = json.optDouble("lt", -1.0).toFloat()
+                    .finiteOrDefault(-1.0f).coerceIn(-6f, 0f),
+                channelBalance = json.optDouble("bal", 0.0).toFloat()
+                    .finiteOrDefault(0f).coerceIn(-1f, 1f)
             )
             name to settings
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun Float.finiteOrDefault(fallback: Float): Float = if (isFinite()) this else fallback
+
+    private fun sanitizePresetName(raw: String): String {
+        val cleaned = buildString(raw.length) {
+            for (ch in raw) {
+                if (!ch.isISOControl()) append(ch)
+            }
+        }.trim().replace(Regex("\\s+"), " ")
+        return cleaned.take(MAX_PRESET_NAME_LENGTH).ifBlank { "Preset chia sẻ" }
     }
 
     fun formatDb(db: Float): String {

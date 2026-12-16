@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,11 +144,25 @@ fun BoostDashboardScreen(
     var showAllModes by remember(profile.boostModeId) {
         mutableStateOf(selectedModeIndex >= 6)
     }
+    val modeRows = remember(boostModes, showAllModes) {
+        (if (showAllModes) boostModes else boostModes.take(6)).chunked(2)
+    }
+    val brandRows = remember(audioBrandTunings, showAllBrands) {
+        (if (showAllBrands) audioBrandTunings else audioBrandTunings.take(8)).chunked(2)
+    }
     val compareScale by animateFloatAsState(
         targetValue = if (holdingCompare) 0.97f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "compareScale"
     )
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (holdingCompare) {
+                onBypassChanged(false)
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -157,7 +172,7 @@ fun BoostDashboardScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // Apple iOS Large Header + App Brand Logo + iOS Toggle Switch
-        item {
+        item(key = "boost_header") {
             IosLargeHeader(
                 title = "EQ Booster",
                 subtitle = if (holdingCompare) "Đang nghe âm gốc (A/B)" else runtimeState.statusMessage,
@@ -291,7 +306,7 @@ fun BoostDashboardScreen(
         }
 
         // Hero Acoustic Card
-        item {
+        item(key = "boost_hero_card") {
             IosGroupedCard(
                 highlightBorderColor = if (settings.isMasterEnabled && !holdingCompare) c.accent.copy(alpha = 0.28f) else null
             ) {
@@ -396,10 +411,13 @@ fun BoostDashboardScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     holdingCompare = true
                                     onBypassChanged(true)
-                                    waitForUpOrCancellation()
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    holdingCompare = false
-                                    onBypassChanged(false)
+                                    try {
+                                        waitForUpOrCancellation()
+                                    } finally {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        holdingCompare = false
+                                        onBypassChanged(false)
+                                    }
                                 }
                             }
                             .padding(vertical = 12.dp),
@@ -428,15 +446,12 @@ fun BoostDashboardScreen(
             )
         }
 
-        item {
+        item(key = "boost_modes_card") {
             IosGroupedCard(contentPadding = PaddingValues(16.dp)) {
                 Column(
                     modifier = Modifier.animateContentSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val visibleModes = if (showAllModes) boostModes else boostModes.take(6)
-                    val modeRows = visibleModes.chunked(2)
-
                     modeRows.forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -500,7 +515,7 @@ fun BoostDashboardScreen(
             )
         }
 
-        item {
+        item(key = "boost_brands_card") {
             IosGroupedCard(
                 highlightBorderColor = if (activeBrandTuning.id != "none") c.accent.copy(alpha = 0.35f) else null,
                 contentPadding = PaddingValues(16.dp)
@@ -509,9 +524,6 @@ fun BoostDashboardScreen(
                     modifier = Modifier.animateContentSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val visibleBrands = if (showAllBrands) audioBrandTunings else audioBrandTunings.take(8)
-                    val brandRows = visibleBrands.chunked(2)
-
                     brandRows.forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),

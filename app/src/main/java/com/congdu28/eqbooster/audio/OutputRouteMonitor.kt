@@ -17,37 +17,60 @@ class OutputRouteMonitor(
     context: Context,
     private val onRouteChanged: (OutputRouteSnapshot) -> Unit
 ) {
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val handler = Handler(Looper.getMainLooper())
     private var registered = false
+    private var lastDispatchedSnapshot: OutputRouteSnapshot? = null
+
+    private val pendingRouteRunnable = Runnable {
+        if (!registered) return@Runnable
+        dispatchIfChanged(detectCurrentOutput())
+    }
 
     private val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-            onRouteChanged(detectCurrentOutput())
+            scheduleDebouncedCheck()
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-            onRouteChanged(detectCurrentOutput())
+            scheduleDebouncedCheck()
         }
     }
 
     fun start() {
         if (!registered) {
-            audioManager.registerAudioDeviceCallback(callback, handler)
+            runCatching {
+                audioManager.registerAudioDeviceCallback(callback, handler)
+            }
             registered = true
         }
-        onRouteChanged(detectCurrentOutput())
+        handler.removeCallbacks(pendingRouteRunnable)
+        dispatchIfChanged(detectCurrentOutput())
     }
 
     fun stop() {
-        if (registered) {
-            runCatching { audioManager.unregisterAudioDeviceCallback(callback) }
-            registered = false
+        registered = false
+        handler.removeCallbacksAndMessages(null)
+        lastDispatchedSnapshot = null
+        runCatching { audioManager.unregisterAudioDeviceCallback(callback) }
+    }
+
+    private fun scheduleDebouncedCheck() {
+        handler.removeCallbacks(pendingRouteRunnable)
+        handler.postDelayed(pendingRouteRunnable, ROUTE_DEBOUNCE_MS)
+    }
+
+    private fun dispatchIfChanged(snapshot: OutputRouteSnapshot) {
+        if (snapshot != lastDispatchedSnapshot) {
+            lastDispatchedSnapshot = snapshot
+            onRouteChanged(snapshot)
         }
     }
 
     fun detectCurrentOutput(): OutputRouteSnapshot {
-        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val outputs = runCatching {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        }.getOrNull().orEmpty()
 
         val bluetoothDevice = outputs.firstOrNull {
             it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
@@ -82,5 +105,9 @@ class OutputRouteMonitor(
         }
 
         return OutputRouteSnapshot(OutputRoute.SPEAKER, "Loa điện thoại")
+    }
+
+    companion object {
+        private const val ROUTE_DEBOUNCE_MS = 180L
     }
 }

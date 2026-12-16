@@ -48,5 +48,10 @@ class AppUpdaterTest {
 
         val noApk = """{"tag_name":"v1.4","assets":[{"name":"notes.txt","browser_download_url":"https://example.com/notes.txt"}]}"""
         assertNull(AppUpdater.parseLatestReleaseJson(noApk, "1.2"))
+
+        val httpOnlyApk = """{"tag_name":"v1.9","assets":[{"name":"EQ-Booster-v1.9.apk","browser_download_url":"http://insecure.example.com/EQ.apk"}]}"""
+        assertNull(AppUpdater.parseLatestReleaseJson(httpOnlyApk, "1.2"))
+
+        assertEquals("EQ-Booster-v1.9.apk", AppUpdater.sanitizeApkFileName("../../etc/EQ-Booster-v1.9.apk", "v1.9"))
     }
 }

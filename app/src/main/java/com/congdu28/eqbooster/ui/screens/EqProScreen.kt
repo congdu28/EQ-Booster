@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -131,6 +133,12 @@ fun EqProScreen(
     var showShareDialog by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
     var undoBandsSnapshot by remember { mutableStateOf<List<Float>?>(null) }
+    val stableBandChange = remember(onBandChange) {
+        { idx: Int, nextGain: Float ->
+            undoBandsSnapshot = null
+            onBandChange(idx, nextGain)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -139,7 +147,7 @@ fun EqProScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        item {
+        item(key = "eqpro_header") {
             IosLargeHeader(
                 title = "EQ Pro",
                 subtitle = when {
@@ -157,7 +165,7 @@ fun EqProScreen(
             )
         }
 
-        item {
+        item(key = "eqpro_main_card") {
             IosGroupedCard(
                 highlightBorderColor = if (settings.isMasterEnabled && profile.manualEqEnabled) c.accent.copy(alpha = 0.28f) else null
             ) {
@@ -329,17 +337,17 @@ fun EqProScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 for (idx in 0 until EQ_BAND_COUNT) {
-                                    val gain = profile.userBandGainsDb.getOrElse(idx) { 0f }
-                                    VerticalEqBandFader(
-                                        freqLabel = EQ_BAND_LABELS[idx],
-                                        gainDb = gain,
-                                        enabled = profile.manualEqEnabled,
-                                        faderWidth = itemW,
-                                        onGainChange = { nextGain ->
-                                            undoBandsSnapshot = null
-                                            onBandChange(idx, nextGain)
-                                        }
-                                    )
+                                    key(idx) {
+                                        val gain = profile.userBandGainsDb.getOrElse(idx) { 0f }
+                                        VerticalEqBandFader(
+                                            bandIndex = idx,
+                                            freqLabel = EQ_BAND_LABELS[idx],
+                                            gainDb = gain,
+                                            enabled = profile.manualEqEnabled,
+                                            faderWidth = itemW,
+                                            onBandGainChange = stableBandChange
+                                        )
+                                    }
                                 }
                             }
                         } else {
@@ -350,17 +358,17 @@ fun EqProScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 for (idx in 0 until EQ_BAND_COUNT) {
-                                    val gain = profile.userBandGainsDb.getOrElse(idx) { 0f }
-                                    VerticalEqBandFader(
-                                        freqLabel = EQ_BAND_LABELS[idx],
-                                        gainDb = gain,
-                                        enabled = profile.manualEqEnabled,
-                                        faderWidth = 34.dp,
-                                        onGainChange = { nextGain ->
-                                            undoBandsSnapshot = null
-                                            onBandChange(idx, nextGain)
-                                        }
-                                    )
+                                    key(idx) {
+                                        val gain = profile.userBandGainsDb.getOrElse(idx) { 0f }
+                                        VerticalEqBandFader(
+                                            bandIndex = idx,
+                                            freqLabel = EQ_BAND_LABELS[idx],
+                                            gainDb = gain,
+                                            enabled = profile.manualEqEnabled,
+                                            faderWidth = 34.dp,
+                                            onBandGainChange = stableBandChange
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -631,16 +639,17 @@ fun EqProScreen(
 
 @Composable
 private fun VerticalEqBandFader(
+    bandIndex: Int,
     freqLabel: String,
     gainDb: Float,
     enabled: Boolean,
     faderWidth: Dp = 36.dp,
-    onGainChange: (Float) -> Unit
+    onBandGainChange: (Int, Float) -> Unit
 ) {
     val c = EqTheme.colors
     val haptic = LocalHapticFeedback.current
     val tabular = remember { TextStyle(fontFeatureSettings = "tnum") }
-    val currentOnGainChange by rememberUpdatedState(onGainChange)
+    val currentOnBandGainChange by rememberUpdatedState(onBandGainChange)
 
     val roundedDb = (gainDb * 2f).roundToInt() / 2f
     var trackHeightPx by remember { mutableFloatStateOf(1f) }
@@ -678,7 +687,7 @@ private fun VerticalEqBandFader(
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
                 .iosPressable(enabled = enabled && abs(roundedDb) >= 0.25f, hapticOnClick = true) {
-                    currentOnGainChange(0f)
+                    currentOnBandGainChange(bandIndex, 0f)
                 }
                 .padding(horizontal = 2.dp, vertical = 2.dp)
         )
@@ -710,7 +719,7 @@ private fun VerticalEqBandFader(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                             if (abs(snapped - prevSnapped) >= 0.25f) {
-                                currentOnGainChange(snapped)
+                                currentOnBandGainChange(bandIndex, snapped)
                             }
                         }
                     )
@@ -777,6 +786,14 @@ private fun VerticalEqBandFader(
                     radius = r,
                     center = Offset(cx, thumbY)
                 )
+                if (!c.isDark) {
+                    drawCircle(
+                        color = Color.Black.copy(alpha = 0.12f),
+                        radius = r,
+                        center = Offset(cx, thumbY),
+                        style = Stroke(width = 0.75.dp.toPx())
+                    )
+                }
             }
         }
 

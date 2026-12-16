@@ -63,6 +63,21 @@ class DynamicsProcessingEngine(
     private val channelCount: Int
     private var virtualizer: Virtualizer? = null
     private var virtualizerUnsupported = false
+    private var lastVirtualizerStrength = 0
+
+    // Pre-allocated mutable native-wrapper stages reused across slider frames (zero GC churn)
+    private val preEqStage = DynamicsProcessing.Eq(true, true, EQ_BAND_COUNT).apply {
+        for (i in 0 until EQ_BAND_COUNT) {
+            setBand(i, DynamicsProcessing.EqBand(true, EQ_PRE_CUTOFF_FREQUENCIES_HZ[i], 0f))
+        }
+    }
+    private val mbcCutoffs = floatArrayOf(220f, 3200f, 20000f)
+    private val mbcStage = DynamicsProcessing.Mbc(true, true, 3).apply {
+        for (i in 0 until 3) {
+            setBand(i, DynamicsProcessing.MbcBand(false, mbcCutoffs[i], 3f, 75f, 1.0f, 0f, 6f, -90f, 1f, 0f, 0f))
+        }
+    }
+    private val limiterStage = DynamicsProcessing.Limiter(true, true, 0, 1.0f, 80.0f, 20.0f, -1.0f, 0f)
 
     override val engineName: String = when {
         dspProfile == null -> "Dynamics 10-Band"
@@ -91,21 +106,23 @@ class DynamicsProcessingEngine(
         if (channelCount >= 2 && abs(channelBalance) > 0.02f) {
             val leftPenalty = if (channelBalance > 0f) channelBalance * 12f else 0f
             val rightPenalty = if (channelBalance < 0f) -channelBalance * 12f else 0f
-            processor.setInputGainbyChannel(0, effectivePreAmpDb - leftPenalty)
-            processor.setInputGainbyChannel(1, effectivePreAmpDb - rightPenalty)
+            val perChannelApplied = runCatching {
+                processor.setInputGainbyChannel(0, effectivePreAmpDb - leftPenalty)
+                processor.setInputGainbyChannel(1, effectivePreAmpDb - rightPenalty)
+            }.isSuccess
+            if (!perChannelApplied) {
+                runCatching { processor.setInputGainAllChannelsTo(effectivePreAmpDb) }
+            }
         } else {
-            processor.setInputGainAllChannelsTo(effectivePreAmpDb)
+            runCatching { processor.setInputGainAllChannelsTo(effectivePreAmpDb) }
         }
 
-        val preEq = DynamicsProcessing.Eq(true, true, EQ_BAND_COUNT)
         for (i in 0 until EQ_BAND_COUNT) {
-            val gain = bandsDb.getOrElse(i) { 0f }
-            preEq.setBand(
-                i,
-                DynamicsProcessing.EqBand(true, EQ_PRE_CUTOFF_FREQUENCIES_HZ[i], gain)
-            )
+            val band = preEqStage.getBand(i)
+            band.gain = bandsDb.getOrElse(i) { 0f }
+            preEqStage.setBand(i, band)
         }
-        processor.setPreEqAllChannelsTo(preEq)
+        runCatching { processor.setPreEqAllChannelsTo(preEqStage) }
 
         val hiRes = dspProfile?.hiResMode == true
         val mbcActive = loudnessMb > 50 || bassStrength > 350
@@ -119,41 +136,22 @@ class DynamicsProcessingEngine(
             (loudnessMb / 1000f) * (if (hiRes) 1.2f else 1.8f)
         } else 0f
 
-        val mbc = DynamicsProcessing.Mbc(true, mbcActive, 3)
-        val mbcCutoffs = floatArrayOf(220f, 3200f, 20000f)
+        mbcStage.isEnabled = mbcActive
         for (i in 0 until 3) {
-            mbc.setBand(
-                i,
-                DynamicsProcessing.MbcBand(
-                    mbcActive,
-                    mbcCutoffs[i],
-                    3f,
-                    75f,
-                    mbcRatio,
-                    mbcThreshold,
-                    6f,
-                    -90f,
-                    1f,
-                    0f,
-                    mbcPostGain
-                )
-            )
+            val mbcBand = mbcStage.getBand(i)
+            mbcBand.isEnabled = mbcActive
+            mbcBand.ratio = mbcRatio
+            mbcBand.threshold = mbcThreshold
+            mbcBand.postGain = mbcPostGain
+            mbcStage.setBand(i, mbcBand)
         }
-        processor.setMbcAllChannelsTo(mbc)
+        runCatching { processor.setMbcAllChannelsTo(mbcStage) }
 
         // Brickwall anti-clipping limiter
-        val limiter = DynamicsProcessing.Limiter(
-            true,
-            limiterEnabled,
-            0,
-            1.0f,
-            80.0f,
-            20.0f,
-            limiterThresholdDb.coerceIn(-6f, -0.5f),
-            0f
-        )
-        processor.setLimiterAllChannelsTo(limiter)
-        processor.enabled = enabled
+        limiterStage.isEnabled = limiterEnabled
+        limiterStage.threshold = limiterThresholdDb.coerceIn(-6f, -0.5f)
+        runCatching { processor.setLimiterAllChannelsTo(limiterStage) }
+        runCatching { processor.enabled = enabled }
 
         val effectiveVirt = if (isSpeakerRoute && limiterEnabled) {
             virtualizerStrength.coerceAtMost(450)
@@ -165,7 +163,7 @@ class DynamicsProcessingEngine(
 
     override fun setEnabled(enabled: Boolean) {
         runCatching { processor.enabled = enabled }
-        runCatching { virtualizer?.enabled = enabled && (virtualizer?.roundedStrength ?: 0) > 0 }
+        runCatching { virtualizer?.enabled = enabled && lastVirtualizerStrength > 0 }
     }
 
     override fun release() {
@@ -175,8 +173,14 @@ class DynamicsProcessingEngine(
     }
 
     private fun applyVirtualizer(strength: Int, enabled: Boolean) {
-        if (strength <= 0 || !enabled) {
+        lastVirtualizerStrength = strength.coerceIn(0, 1000)
+        if (lastVirtualizerStrength <= 0) {
             releaseVirtualizer()
+            return
+        }
+        // Keep handle warm during transient A/B bypass to eliminate audible pop/click
+        if (!enabled) {
+            runCatching { virtualizer?.enabled = false }
             return
         }
         if (virtualizerUnsupported) return
@@ -184,7 +188,7 @@ class DynamicsProcessingEngine(
         runCatching {
             val virt = virtualizer ?: Virtualizer(0, sessionId).also { virtualizer = it }
             if (virt.strengthSupported) {
-                virt.setStrength(strength.coerceIn(0, 1000).toShort())
+                virt.setStrength(lastVirtualizerStrength.toShort())
             }
             virt.enabled = true
         }.onFailure {
@@ -248,6 +252,10 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
     private var virtualizerUnsupported = false
     private val sessionIdRef = sessionId
 
+    private var lastSafeBass = 0
+    private var lastLoudnessGainMb = 0
+    private var lastVirtualizerStrength = 0
+
     private val bandCenterFreqsHz: IntArray
     private val minLevelMb: Short
     private val maxLevelMb: Short
@@ -255,14 +263,19 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
     override val engineName: String
 
     init {
-        val numBands = equalizer.numberOfBands.toInt().coerceAtLeast(1)
-        bandCenterFreqsHz = IntArray(numBands) { idx ->
-            (equalizer.getCenterFreq(idx.toShort()) / 1000).coerceAtLeast(20)
+        try {
+            val numBands = equalizer.numberOfBands.toInt().coerceAtLeast(1)
+            bandCenterFreqsHz = IntArray(numBands) { idx ->
+                (equalizer.getCenterFreq(idx.toShort()) / 1000).coerceAtLeast(20)
+            }
+            val range = equalizer.bandLevelRange
+            minLevelMb = range.getOrElse(0) { (-1500).toShort() }
+            maxLevelMb = range.getOrElse(1) { 1500.toShort() }
+            engineName = "Legacy ${numBands}-Band"
+        } catch (t: Throwable) {
+            release()
+            throw t
         }
-        val range = equalizer.bandLevelRange
-        minLevelMb = range.getOrElse(0) { (-1500).toShort() }
-        maxLevelMb = range.getOrElse(1) { 1500.toShort() }
-        engineName = "Legacy ${numBands}-Band"
     }
 
     override fun apply(
@@ -289,13 +302,13 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
         runCatching { equalizer.enabled = enabled }
 
         // Avoid double-bass distortion since bandsDb already carries the low-shelf boost
+        lastSafeBass = (bassStrength * 0.4f).roundToInt().coerceIn(0, 500)
         bassBoost?.let { bb ->
             runCatching {
-                val safeLegacyBass = (bassStrength * 0.4f).roundToInt().coerceIn(0, 500)
                 if (bb.strengthSupported) {
-                    bb.setStrength(safeLegacyBass.toShort())
+                    bb.setStrength(lastSafeBass.toShort())
                 }
-                bb.enabled = enabled && safeLegacyBass > 0
+                bb.enabled = enabled && lastSafeBass > 0
             }
         }
 
@@ -308,6 +321,7 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
                     1000
                 }
                 val targetGainMb = (effectivePreAmpDb * 100f).roundToInt().coerceIn(0, maxSafeMb)
+                lastLoudnessGainMb = targetGainMb
                 le.setTargetGain(targetGainMb)
                 le.enabled = enabled && targetGainMb > 0
             }
@@ -318,27 +332,30 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
         } else {
             virtualizerStrength
         }
-        if (effectiveVirt > 0 && enabled && !virtualizerUnsupported) {
+        lastVirtualizerStrength = effectiveVirt.coerceIn(0, 1000)
+        if (lastVirtualizerStrength <= 0) {
+            releaseVirtualizer()
+        } else if (!enabled) {
+            runCatching { virtualizer?.enabled = false }
+        } else if (!virtualizerUnsupported) {
             runCatching {
                 val virt = virtualizer ?: Virtualizer(0, sessionIdRef).also { virtualizer = it }
                 if (virt.strengthSupported) {
-                    virt.setStrength(effectiveVirt.coerceIn(0, 1000).toShort())
+                    virt.setStrength(lastVirtualizerStrength.toShort())
                 }
                 virt.enabled = true
             }.onFailure {
                 virtualizerUnsupported = true
                 releaseVirtualizer()
             }
-        } else {
-            releaseVirtualizer()
         }
     }
 
     override fun setEnabled(enabled: Boolean) {
         runCatching { equalizer.enabled = enabled }
-        runCatching { bassBoost?.enabled = enabled }
-        runCatching { loudnessEnhancer?.enabled = enabled }
-        runCatching { virtualizer?.enabled = enabled }
+        runCatching { bassBoost?.enabled = enabled && lastSafeBass > 0 }
+        runCatching { loudnessEnhancer?.enabled = enabled && lastLoudnessGainMb > 0 }
+        runCatching { virtualizer?.enabled = enabled && lastVirtualizerStrength > 0 }
     }
 
     override fun release() {

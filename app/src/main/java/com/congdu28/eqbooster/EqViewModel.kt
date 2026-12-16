@@ -25,10 +25,12 @@ import com.congdu28.eqbooster.model.ThemeMode
 import com.congdu28.eqbooster.update.AppUpdater
 import com.congdu28.eqbooster.update.UpdateReleaseInfo
 import com.congdu28.eqbooster.update.UpdateState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class EqViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
@@ -42,7 +44,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     val audioBrandTunings: List<AudioBrandTuning> = AudioBrandTuningsCatalog.all
 
     private val _hardwareInfo = MutableStateFlow(
-        HardwareAudioInspector.inspect(appContext, repository.settings.value.activeOutputRoute)
+        EqForegroundService.hardwareInfo.value ?: HardwareAudioInspector.defaultPlaceholder()
     )
     val hardwareInfo: StateFlow<HardwareAudioInfo> = _hardwareInfo.asStateFlow()
 
@@ -53,6 +55,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
     init {
+        refreshHardwareInfo(forceRefresh = false)
         checkForUpdates(silent = true)
     }
 
@@ -66,7 +69,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 _updateState.value = UpdateState.Checking
                 _showUpdateDialog.value = true
             }
-            val result = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
+            val result = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME, forceRefresh = !silent)
             result.onSuccess { info ->
                 if (info != null && info.isUpdateAvailable) {
                     _updateState.value = UpdateState.Available(info)
@@ -160,14 +163,23 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshHardwareInfo() {
-        val route = repository.settings.value.activeOutputRoute
-        _hardwareInfo.value = EqForegroundService.hardwareInfo.value
-            ?: HardwareAudioInspector.inspect(appContext, route)
+    fun refreshHardwareInfo(forceRefresh: Boolean = true) {
+        viewModelScope.launch {
+            val route = repository.settings.value.activeOutputRoute
+            val info = withContext(Dispatchers.IO) {
+                if (!forceRefresh) {
+                    EqForegroundService.hardwareInfo.value
+                        ?: HardwareAudioInspector.inspect(appContext, route, forceRefresh = false)
+                } else {
+                    HardwareAudioInspector.inspect(appContext, route, forceRefresh = true)
+                }
+            }
+            _hardwareInfo.value = info
+        }
     }
 
     fun ensureServiceSynced() {
-        refreshHardwareInfo()
+        refreshHardwareInfo(forceRefresh = false)
         if (repository.settings.value.isMasterEnabled) {
             EqForegroundService.startOrUpdate(appContext)
         }

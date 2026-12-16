@@ -39,7 +39,10 @@ class AudioSessionManager {
     fun onSessionOpened(sessionId: Int): SessionApplySnapshot {
         if (sessionId > 0) {
             activeAppSessions.add(sessionId)
-            if (lastSettings.sessionMode != SessionMode.GLOBAL_MIX && !engines.containsKey(sessionId)) {
+            if (lastSettings.isMasterEnabled &&
+                lastSettings.sessionMode != SessionMode.GLOBAL_MIX &&
+                !engines.containsKey(sessionId)
+            ) {
                 runCatching {
                     engines[sessionId] = AudioEngineFactory.create(
                         sessionId = sessionId,
@@ -99,14 +102,32 @@ class AudioSessionManager {
     @Synchronized
     fun setBypassed(bypassed: Boolean): SessionApplySnapshot {
         isBypassed = bypassed
-        return applyCurrentStateLocked()
+        val masterEnabled = lastSettings.isMasterEnabled && !bypassed
+        val hasAppSessions = engines.keys.any { it > 0 }
+        engines.forEach { (sid, engine) ->
+            val enabledForSession = if (sid == 0 && lastSettings.sessionMode == SessionMode.HYBRID && hasAppSessions) {
+                false
+            } else {
+                masterEnabled
+            }
+            engine.setEnabled(enabledForSession)
+        }
+        return buildSnapshotLocked(
+            activeEngineLabel = engines.values.lastOrNull()?.engineName ?: "Chưa gắn luồng âm",
+            effectiveBands = computeCurrentEffectiveBandsLocked(),
+            effectivePreAmp = computeCurrentEffectivePreAmpLocked(computeCurrentEffectiveBandsLocked())
+        )
     }
 
     @Synchronized
     fun releaseAll() {
+        releaseEnginesOnlyLocked()
+        activeAppSessions.clear()
+    }
+
+    private fun releaseEnginesOnlyLocked() {
         engines.values.forEach { runCatching { it.release() } }
         engines.clear()
-        activeAppSessions.clear()
     }
 
     private fun activeDspProfileLocked(): ChipsetDspProfile? {
@@ -114,13 +135,16 @@ class AudioSessionManager {
     }
 
     private fun rebuildEnginesLocked() {
-        engines.values.forEach { runCatching { it.release() } }
-        engines.clear()
+        releaseEnginesOnlyLocked()
         ensureRequiredSessionsLocked()
     }
 
     private fun ensureRequiredSessionsLocked() {
         lastErrorMessage = null
+        if (!lastSettings.isMasterEnabled) {
+            releaseEnginesOnlyLocked()
+            return
+        }
         val wantGlobal = lastSettings.sessionMode == SessionMode.GLOBAL_MIX ||
             lastSettings.sessionMode == SessionMode.HYBRID
         val wantAppSessions = lastSettings.sessionMode != SessionMode.GLOBAL_MIX
@@ -152,20 +176,17 @@ class AudioSessionManager {
         }
     }
 
-    private fun applyCurrentStateLocked(): SessionApplySnapshot {
+    private fun computeCurrentEffectiveBandsLocked(): List<Float> {
         val deviceCurve = lastDeviceProfile?.correctionCurve ?: List(EQ_BAND_COUNT) { 0f }
         val boostOffsets = lastBoostMode?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
         val brandOffsets = lastBrandTuning?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
-        val recommendedPreAmp = lastDeviceProfile?.recommendedPreAmpDb ?: 0f
         val isSpeakerRoute = lastOutputRoute == OutputRoute.SPEAKER
-
         val effectiveUserBands = if (lastProfile.manualEqEnabled) {
             lastProfile.userBandGainsDb
         } else {
             List(EQ_BAND_COUNT) { 0f }
         }
-
-        val effectiveBands = EqCurveCalculator.computeEffectiveBands(
+        return EqCurveCalculator.computeEffectiveBands(
             deviceCurve = deviceCurve,
             boostOffsets = boostOffsets,
             userBands = effectiveUserBands,
@@ -175,15 +196,34 @@ class AudioSessionManager {
             brandTuningIntensity = lastProfile.audioBrandTuningIntensity,
             protectSpeakerSubSonic = isSpeakerRoute && lastProfile.limiterEnabled
         )
-        val effectivePreAmp = EqCurveCalculator.computeEffectivePreAmpDb(
+    }
+
+    private fun computeCurrentEffectivePreAmpLocked(effectiveBands: List<Float>): Float {
+        val recommendedPreAmp = lastDeviceProfile?.recommendedPreAmpDb ?: 0f
+        return EqCurveCalculator.computeEffectivePreAmpDb(
             userPreAmpDb = lastProfile.preAmpDb,
             loudnessMb = lastProfile.loudnessBoostMb,
             deviceRecommendedPreAmp = recommendedPreAmp,
             effectiveBands = effectiveBands,
             limiterEnabled = lastProfile.limiterEnabled
         )
+    }
 
-        val masterEnabled = lastSettings.isMasterEnabled && !isBypassed
+    private fun applyCurrentStateLocked(): SessionApplySnapshot {
+        val isSpeakerRoute = lastOutputRoute == OutputRoute.SPEAKER
+        val effectiveBands = computeCurrentEffectiveBandsLocked()
+        val effectivePreAmp = computeCurrentEffectivePreAmpLocked(effectiveBands)
+
+        if (!lastSettings.isMasterEnabled) {
+            releaseEnginesOnlyLocked()
+            return buildSnapshotLocked(
+                activeEngineLabel = "Đang tạm nghỉ",
+                effectiveBands = effectiveBands,
+                effectivePreAmp = effectivePreAmp
+            )
+        }
+
+        val masterEnabled = !isBypassed
         val hasAppSessions = engines.keys.any { it > 0 }
         var engineLabel = "Chưa gắn luồng âm"
 
@@ -219,6 +259,18 @@ class AudioSessionManager {
             }
         }
 
+        return buildSnapshotLocked(
+            activeEngineLabel = engineLabel,
+            effectiveBands = effectiveBands,
+            effectivePreAmp = effectivePreAmp
+        )
+    }
+
+    private fun buildSnapshotLocked(
+        activeEngineLabel: String,
+        effectiveBands: List<Float>,
+        effectivePreAmp: Float
+    ): SessionApplySnapshot {
         val globalAttached = engines.containsKey(0)
         val appSessionCount = engines.keys.count { it > 0 }
 
@@ -238,7 +290,7 @@ class AudioSessionManager {
         }
 
         return SessionApplySnapshot(
-            activeEngineLabel = engineLabel,
+            activeEngineLabel = activeEngineLabel,
             attachedSessionsCount = appSessionCount,
             globalSessionAttached = globalAttached,
             appliedBandsDb = effectiveBands,

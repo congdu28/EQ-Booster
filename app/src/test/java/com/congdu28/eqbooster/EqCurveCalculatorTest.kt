@@ -153,4 +153,23 @@ class EqCurveCalculatorTest {
             assertTrue(profile.manualEqEnabled)
         }
     }
+
+    @Test
+    fun shareCode_sanitizesCorruptFloatsNamesAndRejectsOversizedPayloads() {
+        val huge = "EQB1:" + "A".repeat(5000)
+        assertNull(EqCurveCalculator.decodeShareCode(huge))
+
+        val maliciousJson = """{"n":"EDM\u0007\n   Xe","m":"balanced","d":"universal_stereo","p":NaN,"lt":Infinity,"bal":-Infinity,"g":[1e309,-1e309,2.5,0,0,0,0,0,0,0]}"""
+        val code = "EQB1:" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(maliciousJson.toByteArray())
+        val decoded = EqCurveCalculator.decodeShareCode(code)
+        assertNotNull(decoded)
+        assertEquals("EDM Xe", decoded!!.first)
+        assertTrue(decoded.second.preAmpDb.isFinite())
+        assertTrue(decoded.second.limiterThresholdDb.isFinite())
+        assertTrue(decoded.second.channelBalance.isFinite())
+        decoded.second.userBandGainsDb.forEach { g ->
+            assertTrue(g.isFinite())
+        }
+        assertEquals(2.5f, decoded.second.userBandGainsDb[2], 0.01f)
+    }
 }

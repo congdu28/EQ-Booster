@@ -203,7 +203,7 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     onAutoSwitchChange = viewModel::setAutoSwitchByOutput,
                     onAutoBootChange = viewModel::setAutoStartOnBoot,
                     onChipsetOptChange = viewModel::setChipsetOptimizationEnabled,
-                    onRefreshHardware = viewModel::refreshHardwareInfo,
+                    onRefreshHardware = { viewModel.refreshHardwareInfo(forceRefresh = true) },
                     onResetConflictTip = { viewModel.setEqConflictTipDismissed(false) }
                 )
             }

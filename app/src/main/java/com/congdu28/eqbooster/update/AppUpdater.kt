@@ -10,12 +10,15 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.runtime.Immutable
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.congdu28.eqbooster.MainActivity
 import com.congdu28.eqbooster.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -24,6 +27,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
+@Immutable
 data class UpdateReleaseInfo(
     val versionName: String,
     val tagName: String,
@@ -36,6 +40,7 @@ data class UpdateReleaseInfo(
     val isUpdateAvailable: Boolean
 )
 
+@Immutable
 sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
@@ -62,6 +67,16 @@ object AppUpdater {
     private const val UPDATE_CHANNEL_ID = "eq_booster_updates"
     private const val UPDATE_NOTIFICATION_ID = 2027
     private const val MIN_VALID_APK_BYTES = 100 * 1024L
+    private const val RELEASE_CACHE_TTL_NS = 10L * 60L * 1_000_000_000L
+
+    @Volatile
+    private var cachedReleaseInfo: UpdateReleaseInfo? = null
+
+    @Volatile
+    private var cachedCheckedVersion: String = ""
+
+    @Volatile
+    private var cachedAtNanos: Long = 0L
 
     fun compareVersions(v1: String, v2: String): Int {
         val p1 = v1.trim().trimStart('v', 'V').split('.').map { it.toIntOrNull() ?: 0 }
@@ -91,10 +106,13 @@ object AppUpdater {
                 val asset = assets.getJSONObject(i)
                 val name = asset.optString("name", "")
                 if (name.endsWith(".apk", ignoreCase = true)) {
-                    apkName = name
-                    apkUrl = asset.optString("browser_download_url", "")
-                    apkSize = asset.optLong("size", 0L)
-                    break
+                    val candidateUrl = asset.optString("browser_download_url", "").trim()
+                    if (candidateUrl.startsWith("https://", ignoreCase = true)) {
+                        apkName = sanitizeApkFileName(name, tagName)
+                        apkUrl = candidateUrl
+                        apkSize = asset.optLong("size", 0L)
+                        break
+                    }
                 }
             }
 
@@ -114,13 +132,32 @@ object AppUpdater {
         }.getOrNull()
     }
 
+    fun sanitizeApkFileName(rawName: String, tagName: String): String {
+        val base = File(rawName).name.trim()
+        val safe = base.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val fallback = "EQ-Booster-${tagName.replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
+        return if (safe.endsWith(".apk", ignoreCase = true) && safe.length > 4) safe else fallback
+    }
+
     fun formatFileSize(bytes: Long): String {
         if (bytes <= 0L) return "-- MB"
         val mb = bytes / (1024.0 * 1024.0)
         return String.format(Locale.US, "%.2f MB", mb)
     }
 
-    suspend fun checkForUpdate(currentVersion: String): Result<UpdateReleaseInfo?> = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(
+        currentVersion: String,
+        forceRefresh: Boolean = false
+    ): Result<UpdateReleaseInfo?> = withContext(Dispatchers.IO) {
+        val nowNs = System.nanoTime()
+        if (!forceRefresh &&
+            cachedCheckedVersion == currentVersion &&
+            cachedAtNanos > 0L &&
+            (nowNs - cachedAtNanos) in 0L until RELEASE_CACHE_TTL_NS
+        ) {
+            return@withContext Result.success(cachedReleaseInfo)
+        }
+
         runCatching {
             val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -131,11 +168,18 @@ object AppUpdater {
             }
             try {
                 val code = conn.responseCode
+                if (code == 403 || code == 429) {
+                    throw IllegalStateException("GitHub tạm giới hạn lượt kiểm tra, hãy thử lại sau ít phút")
+                }
                 if (code !in 200..299) {
                     throw IllegalStateException("GitHub API HTTP $code")
                 }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
-                parseLatestReleaseJson(body, currentVersion)
+                parseLatestReleaseJson(body, currentVersion).also { parsed ->
+                    cachedReleaseInfo = parsed
+                    cachedCheckedVersion = currentVersion
+                    cachedAtNanos = System.nanoTime()
+                }
             } finally {
                 conn.disconnect()
             }
@@ -148,11 +192,14 @@ object AppUpdater {
         onProgress: (downloaded: Long, total: Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
+            require(info.apkUrl.startsWith("https://", ignoreCase = true)) {
+                "URL tải APK không hợp lệ"
+            }
             val updatesDir = File(context.cacheDir, "updates").apply {
                 mkdirs()
                 listFiles()?.forEach { it.delete() }
             }
-            val safeFileName = info.apkFileName.ifBlank { "EQ-Booster-${info.tagName}.apk" }
+            val safeFileName = sanitizeApkFileName(info.apkFileName, info.tagName)
             val destFile = File(updatesDir, safeFileName)
 
             val conn = openFollowingRedirects(info.apkUrl)
@@ -169,6 +216,7 @@ object AppUpdater {
                     FileOutputStream(destFile).use { output ->
                         val buffer = ByteArray(16 * 1024)
                         while (true) {
+                            currentCoroutineContext().ensureActive()
                             val read = input.read(buffer)
                             if (read <= 0) break
                             output.write(buffer, 0, read)
@@ -188,6 +236,9 @@ object AppUpdater {
                     throw IllegalStateException("File APK tải về không hợp lệ hoặc bị hỏng.")
                 }
                 destFile
+            } catch (t: Throwable) {
+                runCatching { destFile.delete() }
+                throw t
             } finally {
                 conn.disconnect()
             }

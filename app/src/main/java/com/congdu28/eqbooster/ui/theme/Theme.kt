@@ -51,7 +51,7 @@ val LightEqPalette = EqPalette(
     red = Color(0xFFFF3B30),
     textPrimary = Color(0xFF000000),
     textSecondary = Color(0xFF6C6C70),
-    textTertiary = Color(0xFFAEAEB2),
+    textTertiary = Color(0xFF8E8E93),
     tabBarBackground = Color(0xF5F9F9FB),
     onAccent = Color(0xFFFFFFFF)
 )

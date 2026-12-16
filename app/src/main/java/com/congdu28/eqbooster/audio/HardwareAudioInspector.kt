@@ -19,7 +19,82 @@ import java.util.Locale
 
 object HardwareAudioInspector {
 
-    fun inspect(context: Context, activeRoute: OutputRoute): HardwareAudioInfo {
+    private data class StaticHardwareCache(
+        val vendor: ChipsetVendor,
+        val socName: String,
+        val hardwareBoard: String,
+        val outputSampleRateHz: Int,
+        val framesPerBuffer: Int,
+        val latencyMs: Float,
+        val offloadSupported: Boolean,
+        val spatialAvailable: Boolean,
+        val effects: List<HardwareEffectDescriptor>,
+        val playbackEffectsCount: Int,
+        val micEffectsCount: Int,
+        val hasVendorDsp: Boolean,
+        val suites: List<String>,
+        val driverSummary: String
+    )
+
+    @Volatile
+    private var staticCache: StaticHardwareCache? = null
+
+    fun defaultPlaceholder(): HardwareAudioInfo {
+        val vendor = ChipsetVendor.OTHER
+        return HardwareAudioInfo(
+            vendor = vendor,
+            socName = "Đang quét SoC...",
+            hardwareBoard = "",
+            outputSampleRateHz = 48000,
+            framesPerBuffer = 192,
+            audioLatencyMs = 4.0f,
+            isOffloadSupported = false,
+            isSpatialAudioAvailable = false,
+            outputCaps = OutputHardwareCaps(48000, "16-bit", 2, false),
+            effects = emptyList(),
+            playbackEffectsCount = 0,
+            micEffectsCount = 0,
+            hasVendorHardwareDsp = false,
+            detectedSystemSuites = emptyList(),
+            detectedAudioDriverSummary = "Đang kiểm tra DSP...",
+            dspProfile = buildChipsetDspProfile(vendor, vendor.displayName, false)
+        )
+    }
+
+    fun inspect(context: Context, activeRoute: OutputRoute, forceRefresh: Boolean = false): HardwareAudioInfo {
+        val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val cached = staticCache.takeUnless { forceRefresh } ?: probeStaticHardware(audioManager).also {
+            staticCache = it
+        }
+
+        val outputCaps = inspectOutputDeviceCaps(audioManager, activeRoute, cached.outputSampleRateHz)
+        val dspProfile = buildChipsetDspProfile(
+            vendor = cached.vendor,
+            socDisplayName = cached.socName,
+            isHiResCapable = outputCaps.isHiResCapable
+        )
+
+        return HardwareAudioInfo(
+            vendor = cached.vendor,
+            socName = cached.socName,
+            hardwareBoard = cached.hardwareBoard,
+            outputSampleRateHz = cached.outputSampleRateHz,
+            framesPerBuffer = cached.framesPerBuffer,
+            audioLatencyMs = cached.latencyMs,
+            isOffloadSupported = cached.offloadSupported,
+            isSpatialAudioAvailable = cached.spatialAvailable,
+            outputCaps = outputCaps,
+            effects = cached.effects,
+            playbackEffectsCount = cached.playbackEffectsCount,
+            micEffectsCount = cached.micEffectsCount,
+            hasVendorHardwareDsp = cached.hasVendorDsp,
+            detectedSystemSuites = cached.suites,
+            detectedAudioDriverSummary = cached.driverSummary,
+            dspProfile = dspProfile
+        )
+    }
+
+    private fun probeStaticHardware(audioManager: AudioManager): StaticHardwareCache {
         val socManufacturer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             Build.SOC_MANUFACTURER.orEmpty()
         } else {
@@ -57,14 +132,12 @@ object HardwareAudioInspector {
             board = board
         )
 
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val outputSampleRateHz = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
             ?.toIntOrNull()?.coerceAtLeast(8000) ?: 48000
         val framesPerBuffer = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)
             ?.toIntOrNull()?.coerceAtLeast(32) ?: 192
         val latencyMs = (framesPerBuffer * 1000f) / outputSampleRateHz.toFloat()
 
-        val outputCaps = inspectOutputDeviceCaps(audioManager, activeRoute, outputSampleRateHz)
         val offloadSupported = checkHardwareOffloadSupport(outputSampleRateHz)
         val spatialAvailable = checkSpatializerSupport(audioManager)
 
@@ -89,29 +162,21 @@ object HardwareAudioInspector {
             spatialAvailable = spatialAvailable
         )
 
-        val dspProfile = buildChipsetDspProfile(
-            vendor = vendor,
-            socDisplayName = socName,
-            isHiResCapable = outputCaps.isHiResCapable
-        )
-
-        return HardwareAudioInfo(
+        return StaticHardwareCache(
             vendor = vendor,
             socName = socName,
             hardwareBoard = listOf(hardware, platform, board).filter { it.isNotBlank() }.distinct().joinToString(" / "),
             outputSampleRateHz = outputSampleRateHz,
             framesPerBuffer = framesPerBuffer,
-            audioLatencyMs = latencyMs,
-            isOffloadSupported = offloadSupported,
-            isSpatialAudioAvailable = spatialAvailable,
-            outputCaps = outputCaps,
+            latencyMs = latencyMs,
+            offloadSupported = offloadSupported,
+            spatialAvailable = spatialAvailable,
             effects = effects,
             playbackEffectsCount = playbackEffects.size,
             micEffectsCount = micEffects.size,
-            hasVendorHardwareDsp = hasVendorDsp,
-            detectedSystemSuites = suites,
-            detectedAudioDriverSummary = driverSummary,
-            dspProfile = dspProfile
+            hasVendorDsp = hasVendorDsp,
+            suites = suites,
+            driverSummary = driverSummary
         )
     }
 

@@ -211,6 +211,7 @@ fun IosSectionHeader(
                 color = c.accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFeatureSettings = "tnum"),
                 modifier = Modifier.padding(start = 8.dp)
             )
         }
@@ -353,6 +354,8 @@ fun IosThinSlider(
 
                         if (zeroIncluded && ((prevVal < 0f && nextVal >= 0f) || (prevVal > 0f && nextVal <= 0f))) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (!zeroIncluded && prevVal > valueRange.start && nextVal <= valueRange.start) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
                         currentOnValueChange(nextVal)
                     }
@@ -422,6 +425,14 @@ fun IosThinSlider(
                 radius = radius,
                 center = Offset(thumbX, cy)
             )
+            if (!c.isDark) {
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.12f),
+                    radius = radius,
+                    center = Offset(thumbX, cy),
+                    style = Stroke(width = 0.75.dp.toPx())
+                )
+            }
         }
     }
 }

@@ -2,9 +2,11 @@ package com.congdu28.eqbooster.data
 
 import android.annotation.SuppressLint
 import android.os.Build
+import androidx.compose.runtime.Immutable
 import com.congdu28.eqbooster.model.DeviceProfile
 import com.congdu28.eqbooster.model.SpeakerType
 
+@Immutable
 data class DetectedDeviceInfo(
     val displayName: String,
     val manufacturer: String,

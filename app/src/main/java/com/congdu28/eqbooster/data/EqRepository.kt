@@ -20,11 +20,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 class EqRepository private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val persistExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "EqPrefsWriter").apply { isDaemon = true }
+    }
+    private var pendingPersistFuture: ScheduledFuture<*>? = null
+    private var pendingSettingsToWrite: AppSettings? = null
 
     val deviceProfiles: List<DeviceProfile> = DeviceProfileCatalog.load(appContext)
     val detectedDevice: DetectedDeviceInfo = DeviceDetector.detectCurrentDevice(deviceProfiles)
@@ -71,7 +79,7 @@ class EqRepository private constructor(context: Context) {
     }
 
     fun setAudioBrandTuningIntensity(intensity: Float) {
-        updateCurrentProfile { current ->
+        updateCurrentProfile(debouncedPersist = true) { current ->
             current.copy(audioBrandTuningIntensity = intensity.coerceIn(0f, 1f))
         }
     }
@@ -108,23 +116,23 @@ class EqRepository private constructor(context: Context) {
     }
 
     fun setPreAmpDb(preAmpDb: Float) {
-        updateCurrentProfile { it.copy(preAmpDb = preAmpDb.coerceIn(-6f, 12f)) }
+        updateCurrentProfile(debouncedPersist = true) { it.copy(preAmpDb = preAmpDb.coerceIn(-6f, 12f)) }
     }
 
     fun setBassBoostStrength(strength: Int) {
-        updateCurrentProfile { it.copy(bassBoostStrength = strength.coerceIn(0, 1000)) }
+        updateCurrentProfile(debouncedPersist = true) { it.copy(bassBoostStrength = strength.coerceIn(0, 1000)) }
     }
 
     fun setTrebleBoostStrength(strength: Int) {
-        updateCurrentProfile { it.copy(trebleBoostStrength = strength.coerceIn(0, 1000)) }
+        updateCurrentProfile(debouncedPersist = true) { it.copy(trebleBoostStrength = strength.coerceIn(0, 1000)) }
     }
 
     fun setLoudnessBoostMb(loudnessMb: Int) {
-        updateCurrentProfile { it.copy(loudnessBoostMb = loudnessMb.coerceIn(0, 1000)) }
+        updateCurrentProfile(debouncedPersist = true) { it.copy(loudnessBoostMb = loudnessMb.coerceIn(0, 1000)) }
     }
 
     fun setVirtualizerStrength(strength: Int) {
-        updateCurrentProfile { it.copy(virtualizerStrength = strength.coerceIn(0, 1000)) }
+        updateCurrentProfile(debouncedPersist = true) { it.copy(virtualizerStrength = strength.coerceIn(0, 1000)) }
     }
 
     fun setLimiterEnabled(enabled: Boolean) {
@@ -132,12 +140,12 @@ class EqRepository private constructor(context: Context) {
     }
 
     fun setChannelBalance(balance: Float) {
-        updateCurrentProfile { it.copy(channelBalance = balance.coerceIn(-1f, 1f)) }
+        updateCurrentProfile(debouncedPersist = true) { it.copy(channelBalance = balance.coerceIn(-1f, 1f)) }
     }
 
     fun setUserBandGain(bandIndex: Int, gainDb: Float) {
         if (bandIndex !in 0 until EQ_BAND_COUNT) return
-        updateCurrentProfile { current ->
+        updateCurrentProfile(debouncedPersist = true) { current ->
             val updated = current.userBandGainsDb.toMutableList()
             while (updated.size < EQ_BAND_COUNT) updated.add(0f)
             updated[bandIndex] = gainDb.coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
@@ -206,8 +214,11 @@ class EqRepository private constructor(context: Context) {
         }
     }
 
-    private fun updateCurrentProfile(transform: (EqProfileSettings) -> EqProfileSettings) {
-        updateSettings { current ->
+    private fun updateCurrentProfile(
+        debouncedPersist: Boolean = false,
+        transform: (EqProfileSettings) -> EqProfileSettings
+    ) {
+        updateSettings(debouncedPersist = debouncedPersist) { current ->
             val route = if (current.autoSwitchByOutput) current.activeOutputRoute else OutputRoute.SPEAKER
             val existing = current.profilesByOutput[route] ?: EqProfileSettings()
             val updatedMap = current.profilesByOutput.toMutableMap()
@@ -216,12 +227,34 @@ class EqRepository private constructor(context: Context) {
         }
     }
 
-    private fun updateSettings(transform: (AppSettings) -> AppSettings) {
+    private fun updateSettings(
+        debouncedPersist: Boolean = false,
+        transform: (AppSettings) -> AppSettings
+    ) {
         synchronized(this) {
             val next = transform(_settings.value)
             _settings.value = next
-            persistSettings(next)
+            schedulePersistLocked(next, delayMs = if (debouncedPersist) SLIDER_PERSIST_DEBOUNCE_MS else 0L)
         }
+    }
+
+    private fun schedulePersistLocked(settings: AppSettings, delayMs: Long) {
+        pendingSettingsToWrite = settings
+        pendingPersistFuture?.cancel(false)
+        pendingPersistFuture = persistExecutor.schedule(
+            {
+                val snapshotToWrite = synchronized(this) {
+                    val s = pendingSettingsToWrite
+                    pendingSettingsToWrite = null
+                    s
+                }
+                if (snapshotToWrite != null) {
+                    runCatching { persistSettings(snapshotToWrite) }
+                }
+            },
+            delayMs,
+            TimeUnit.MILLISECONDS
+        )
     }
 
     private fun loadSettings(): AppSettings {
@@ -338,25 +371,32 @@ class EqRepository private constructor(context: Context) {
     private fun parseProfile(obj: JSONObject): EqProfileSettings {
         val bandsArr = obj.optJSONArray("userBandGainsDb")
         val bands = List(EQ_BAND_COUNT) { idx ->
-            bandsArr?.optDouble(idx, 0.0)?.toFloat()?.coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB) ?: 0f
+            val raw = bandsArr?.optDouble(idx, 0.0)?.toFloat() ?: 0f
+            raw.finiteOrDefault(0f).coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
         }
         return EqProfileSettings(
             boostModeId = obj.optString("boostModeId", "balanced"),
             deviceProfileId = obj.optString("deviceProfileId", detectedDevice.matchedProfile.id),
             audioBrandTuningId = obj.optString("audioBrandTuningId", "bose"),
-            audioBrandTuningIntensity = obj.optDouble("audioBrandTuningIntensity", 1.0).toFloat().coerceIn(0f, 1f),
+            audioBrandTuningIntensity = obj.optDouble("audioBrandTuningIntensity", 1.0).toFloat()
+                .finiteOrDefault(1.0f).coerceIn(0f, 1f),
             manualEqEnabled = obj.optBoolean("manualEqEnabled", true),
-            preAmpDb = obj.optDouble("preAmpDb", 0.0).toFloat().coerceIn(-6f, 12f),
+            preAmpDb = obj.optDouble("preAmpDb", 0.0).toFloat()
+                .finiteOrDefault(0f).coerceIn(-6f, 12f),
             userBandGainsDb = bands,
             bassBoostStrength = obj.optInt("bassBoostStrength", 0).coerceIn(0, 1000),
             trebleBoostStrength = obj.optInt("trebleBoostStrength", 150).coerceIn(0, 1000),
             loudnessBoostMb = obj.optInt("loudnessBoostMb", 0).coerceIn(0, 1000),
             virtualizerStrength = obj.optInt("virtualizerStrength", 0).coerceIn(0, 1000),
             limiterEnabled = obj.optBoolean("limiterEnabled", true),
-            limiterThresholdDb = obj.optDouble("limiterThresholdDb", -1.0).toFloat().coerceIn(-6f, 0f),
-            channelBalance = obj.optDouble("channelBalance", 0.0).toFloat().coerceIn(-1f, 1f)
+            limiterThresholdDb = obj.optDouble("limiterThresholdDb", -1.0).toFloat()
+                .finiteOrDefault(-1.0f).coerceIn(-6f, 0f),
+            channelBalance = obj.optDouble("channelBalance", 0.0).toFloat()
+                .finiteOrDefault(0f).coerceIn(-1f, 1f)
         )
     }
+
+    private fun Float.finiteOrDefault(fallback: Float): Float = if (isFinite()) this else fallback
 
     private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
         if (raw.isNullOrBlank()) return fallback
@@ -366,6 +406,7 @@ class EqRepository private constructor(context: Context) {
     companion object {
         private const val PREFS_NAME = "eq_booster_prefs"
         private const val KEY_SETTINGS_JSON = "settings_json_v1"
+        private const val SLIDER_PERSIST_DEBOUNCE_MS = 250L
 
         @Volatile
         private var instance: EqRepository? = null

@@ -1,5 +1,7 @@
 package com.congdu28.eqbooster.model
 
+import androidx.compose.runtime.Immutable
+
 val EQ_BAND_FREQUENCIES_HZ = intArrayOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 val EQ_PRE_CUTOFF_FREQUENCIES_HZ = floatArrayOf(
@@ -70,6 +72,7 @@ enum class ChipsetVendor(val displayName: String, val shortBadge: String) {
     OTHER("Android DSP Chuẩn", "Android")
 }
 
+@Immutable
 data class AudioBrandTuning(
     val id: String,
     val brandName: String,
@@ -79,6 +82,7 @@ data class AudioBrandTuning(
     val suggestedVirtualizer: Int = 0
 )
 
+@Immutable
 data class HardwareEffectDescriptor(
     val name: String,
     val implementor: String,
@@ -89,6 +93,7 @@ data class HardwareEffectDescriptor(
     val isPlaybackEffect: Boolean = true
 )
 
+@Immutable
 data class ChipsetDspProfile(
     val vendor: ChipsetVendor,
     val socDisplayName: String,
@@ -98,6 +103,7 @@ data class ChipsetDspProfile(
     val tuningSummary: String
 )
 
+@Immutable
 data class OutputHardwareCaps(
     val maxSampleRateHz: Int,
     val bitDepthLabel: String,
@@ -105,6 +111,7 @@ data class OutputHardwareCaps(
     val isHiResCapable: Boolean
 )
 
+@Immutable
 data class HardwareAudioInfo(
     val vendor: ChipsetVendor,
     val socName: String,
@@ -124,6 +131,7 @@ data class HardwareAudioInfo(
     val dspProfile: ChipsetDspProfile
 )
 
+@Immutable
 data class BoostMode(
     val id: String,
     val title: String,
@@ -134,6 +142,7 @@ data class BoostMode(
     val suggestedVirtualizerStrength: Int = 0
 )
 
+@Immutable
 data class DeviceProfile(
     val id: String,
     val brandId: String,
@@ -147,6 +156,7 @@ data class DeviceProfile(
     val recommendedLimiterDb: Float
 )
 
+@Immutable
 data class CustomPreset(
     val id: String,
     val name: String,
@@ -154,6 +164,7 @@ data class CustomPreset(
     val createdAtMs: Long
 )
 
+@Immutable
 data class EqProfileSettings(
     val boostModeId: String = "balanced",
     val deviceProfileId: String = "universal_stereo",
@@ -171,6 +182,7 @@ data class EqProfileSettings(
     val channelBalance: Float = 0f
 )
 
+@Immutable
 data class AppSettings(
     val isMasterEnabled: Boolean = true,
     val engineMode: EngineMode = EngineMode.AUTO,
@@ -251,6 +263,7 @@ data class AppSettings(
     }
 }
 
+@Immutable
 data class ServiceRuntimeState(
     val isServiceRunning: Boolean = false,
     val isMasterEnabled: Boolean = true,
