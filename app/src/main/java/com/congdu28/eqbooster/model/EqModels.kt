@@ -50,8 +50,66 @@ enum class OutputRoute(val label: String) {
 enum class SpeakerType(val label: String) {
     STEREO("Loa kép Stereo"),
     MONO("Loa đơn Mono"),
-    SIGNATURE("Giả lập chất âm")
+    SIGNATURE("Giả lập chất âm"),
+    HEADPHONE("Tai nghe AutoEQ")
 }
+
+enum class ChipsetVendor(val displayName: String, val shortBadge: String) {
+    QUALCOMM("Qualcomm Snapdragon (Hexagon DSP)", "Qualcomm"),
+    MEDIATEK("MediaTek Dimensity / Helio", "MediaTek"),
+    SAMSUNG_EXYNOS("Samsung Exynos", "Exynos"),
+    GOOGLE_TENSOR("Google Tensor", "Tensor"),
+    KIRIN("HiSilicon Kirin", "Kirin"),
+    UNISOC("Unisoc", "Unisoc"),
+    OTHER("Android DSP Chuẩn", "Android")
+}
+
+data class AudioBrandTuning(
+    val id: String,
+    val brandName: String,
+    val signatureTitle: String,
+    val description: String,
+    val bandOffsetsDb: List<Float>,
+    val suggestedVirtualizer: Int = 0
+)
+
+data class HardwareEffectDescriptor(
+    val name: String,
+    val implementor: String,
+    val connectMode: String,
+    val vendorTag: String,
+    val isVendorHardware: Boolean,
+    val isPotentialConflict: Boolean
+)
+
+data class ChipsetDspProfile(
+    val vendor: ChipsetVendor,
+    val socDisplayName: String,
+    val preferredFrameDurationMs: Float,
+    val favorFrequencyResolution: Boolean,
+    val hiResMode: Boolean,
+    val tuningSummary: String
+)
+
+data class OutputHardwareCaps(
+    val maxSampleRateHz: Int,
+    val bitDepthLabel: String,
+    val channelCount: Int,
+    val isHiResCapable: Boolean
+)
+
+data class HardwareAudioInfo(
+    val vendor: ChipsetVendor,
+    val socName: String,
+    val hardwareBoard: String,
+    val outputSampleRateHz: Int,
+    val framesPerBuffer: Int,
+    val outputCaps: OutputHardwareCaps,
+    val effects: List<HardwareEffectDescriptor>,
+    val hasVendorHardwareDsp: Boolean,
+    val detectedSystemSuites: List<String>,
+    val dspProfile: ChipsetDspProfile
+)
 
 data class BoostMode(
     val id: String,
@@ -86,6 +144,8 @@ data class CustomPreset(
 data class EqProfileSettings(
     val boostModeId: String = "balanced",
     val deviceProfileId: String = "universal_stereo",
+    val audioBrandTuningId: String = "none",
+    val audioBrandTuningIntensity: Float = 1.0f,
     val preAmpDb: Float = 0f,
     val userBandGainsDb: List<Float> = List(EQ_BAND_COUNT) { 0f },
     val bassBoostStrength: Int = 200,
@@ -102,6 +162,7 @@ data class AppSettings(
     val sessionMode: SessionMode = SessionMode.HYBRID,
     val autoSwitchByOutput: Boolean = true,
     val autoStartOnBoot: Boolean = false,
+    val chipsetOptimizationEnabled: Boolean = true,
     val activeOutputRoute: OutputRoute = OutputRoute.SPEAKER,
     val profilesByOutput: Map<OutputRoute, EqProfileSettings> = defaultProfilesMap(),
     val customPresets: List<CustomPreset> = emptyList()
@@ -117,6 +178,8 @@ data class AppSettings(
                 OutputRoute.SPEAKER to EqProfileSettings(
                     boostModeId = "safe_loud",
                     deviceProfileId = defaultDeviceProfileId,
+                    audioBrandTuningId = "none",
+                    audioBrandTuningIntensity = 1.0f,
                     preAmpDb = 1.5f,
                     bassBoostStrength = 250,
                     loudnessBoostMb = 350,
@@ -125,7 +188,9 @@ data class AppSettings(
                 ),
                 OutputRoute.WIRED_HEADSET to EqProfileSettings(
                     boostModeId = "balanced",
-                    deviceProfileId = "sig_harman_target",
+                    deviceProfileId = "hp_wired_generic",
+                    audioBrandTuningId = "harman_kardon",
+                    audioBrandTuningIntensity = 0.85f,
                     preAmpDb = 0f,
                     bassBoostStrength = 200,
                     loudnessBoostMb = 100,
@@ -135,7 +200,9 @@ data class AppSettings(
                 ),
                 OutputRoute.BLUETOOTH to EqProfileSettings(
                     boostModeId = "mega_bass",
-                    deviceProfileId = "sig_jbl_bass",
+                    deviceProfileId = "hp_bt_generic",
+                    audioBrandTuningId = "jbl",
+                    audioBrandTuningIntensity = 0.8f,
                     preAmpDb = 0.5f,
                     bassBoostStrength = 350,
                     loudnessBoostMb = 150,
@@ -145,7 +212,9 @@ data class AppSettings(
                 ),
                 OutputRoute.USB_AUDIO to EqProfileSettings(
                     boostModeId = "balanced",
-                    deviceProfileId = "sig_harman_target",
+                    deviceProfileId = "hp_chifi_iem",
+                    audioBrandTuningId = "focal",
+                    audioBrandTuningIntensity = 0.75f,
                     preAmpDb = 0f,
                     bassBoostStrength = 100,
                     loudnessBoostMb = 0,
@@ -166,6 +235,8 @@ data class ServiceRuntimeState(
     val globalSessionAttached: Boolean = false,
     val activeOutputRoute: OutputRoute = OutputRoute.SPEAKER,
     val outputDeviceName: String = "Loa điện thoại",
+    val chipsetSummary: String = "",
+    val outputFormatLabel: String = "",
     val appliedBandsDb: List<Float> = List(EQ_BAND_COUNT) { 0f },
     val effectivePreAmpDb: Float = 0f,
     val statusMessage: String = "Sẵn sàng xử lý âm thanh",

@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.congdu28.eqbooster.model.AppSettings
+import com.congdu28.eqbooster.model.AudioBrandTuningsCatalog
 import com.congdu28.eqbooster.model.BoostModesCatalog
 import com.congdu28.eqbooster.model.CustomPreset
 import com.congdu28.eqbooster.model.DeviceProfile
@@ -87,12 +88,15 @@ fun EqProScreen(
 ) {
     val profile = settings.currentProfile()
     val activeBoostMode = BoostModesCatalog.findById(profile.boostModeId)
-    val effectiveBands = remember(activeDeviceProfile, activeBoostMode, profile) {
+    val activeBrandTuning = AudioBrandTuningsCatalog.findById(profile.audioBrandTuningId)
+    val effectiveBands = remember(activeDeviceProfile, activeBoostMode, activeBrandTuning, profile) {
         EqCurveCalculator.computeEffectiveBands(
             deviceCurve = activeDeviceProfile.correctionCurve,
             boostOffsets = activeBoostMode.bandOffsetsDb,
             userBands = profile.userBandGainsDb,
-            bassStrength = profile.bassBoostStrength
+            bassStrength = profile.bassBoostStrength,
+            brandTuningOffsets = activeBrandTuning.bandOffsetsDb,
+            brandTuningIntensity = profile.audioBrandTuningIntensity
         )
     }
 
@@ -127,9 +131,13 @@ fun EqProScreen(
                                 color = EqColors.TextPrimary
                             )
                             Text(
-                                text = "Đường nét liền: Tổng hợp • Nét đứt: Tay kéo của bạn",
+                                text = if (activeBrandTuning.id != "none") {
+                                    "Đang cộng hưởng hãng ${activeBrandTuning.brandName} (${(profile.audioBrandTuningIntensity * 100f).roundToInt()}%)"
+                                } else {
+                                    "Đường nét liền: Tổng hợp • Nét đứt: Tay kéo của bạn"
+                                },
                                 fontSize = 11.sp,
-                                color = EqColors.TextSecondary
+                                color = if (activeBrandTuning.id != "none") EqColors.CoralAccent else EqColors.TextSecondary
                             )
                         }
                     }

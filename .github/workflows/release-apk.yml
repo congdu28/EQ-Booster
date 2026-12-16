@@ -94,9 +94,10 @@ jobs:
             Ứng dụng chỉnh EQ & khuếch đại âm thanh toàn hệ thống Android (YouTube, Spotify, TikTok, Game...).
 
             ### Điểm nổi bật
-            - **Tự nhận diện điện thoại** & tối ưu loa theo hãng/dòng máy (Samsung, Xiaomi/Redmi/POCO, OPPO, Vivo/iQOO, Realme, HONOR/Huawei, Sony, Google Pixel/OnePlus/ASUS) + giả lập chất âm (Sony ClearAudio+, JBL Bass, Harman, Dolby/AKG).
-            - **Dual-Engine DSP**: Ưu tiên `DynamicsProcessing` 10-band + Compressor + **Limiter chống rè bảo vệ loa** trên Android 9+, tự lùi về Legacy 5-band khi cần.
-            - **10 chế độ Boost nhanh**, **EQ Pro 10 dải tần**, **So sánh A/B (nhấn giữ)**, **tự đổi cấu hình theo Loa / Tai nghe / Bluetooth**, và **chia sẻ mã Preset (`EQB1:...`)** cho bạn bè.
+            - **Quét phần cứng & Tối ưu DSP theo Chipset**: Nhận diện SoC (Qualcomm Snapdragon Hexagon, MediaTek, Exynos, Tensor...), đọc thông số DAC (Sample Rate / Bit Depth), quét toàn bộ DSP hệ thống (`AudioEffect.queryEffects()`), phát hiện xung đột Dolby/Dirac/SoundAlive và tối ưu khung xử lý `DynamicsProcessing` theo chip.
+            - **Tuning Hãng Âm Thanh Nổi Tiếng (14 cấu hình)**: **Bose, Harman Kardon, JBL, Sony ClearAudio+, Sony Extra Bass, Marshall, Focal, Sennheiser, Bang & Olufsen, Bowers & Wilkins, Devialet, Beats, Klipsch** với thanh kéo độ đậm `0%–100%`.
+            - **Cấu hình theo dòng điện thoại & Tai nghe AutoEQ**: Samsung, Xiaomi/Redmi/POCO, OPPO, Vivo/iQOO, Realme, HONOR/Huawei, Sony, Pixel/OnePlus/ASUS + 10 mẫu tai nghe phổ biến (AirPods Pro 2, Sony XM5, Galaxy Buds, JBL, Bose, Marshall, IEM...).
+            - **Dual-Engine DSP**: Ưu tiên `DynamicsProcessing` 10-band + Compressor + **Limiter chống rè bảo vệ loa**, tự lùi về Legacy 5-band khi cần, hỗ trợ A/B Compare và chia sẻ mã Preset (`EQB1:...`).
 
             ### Cài đặt
             Tải file **`EQ-Booster-${{ steps.meta.outputs.tag }}.apk`** bên dưới và cài trực tiếp trên điện thoại Android 8.0+.

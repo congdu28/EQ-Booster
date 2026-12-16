@@ -16,9 +16,12 @@ object EqCurveCalculator {
         deviceCurve: List<Float>,
         boostOffsets: List<Float>,
         userBands: List<Float>,
-        bassStrength: Int
+        bassStrength: Int,
+        brandTuningOffsets: List<Float> = emptyList(),
+        brandTuningIntensity: Float = 1.0f
     ): List<Float> {
         val bassNormalized = (bassStrength.coerceIn(0, 1000)) / 1000f
+        val intensity = brandTuningIntensity.coerceIn(0f, 1f)
         val bassShelf = floatArrayOf(
             3.5f * bassNormalized,
             4.5f * bassNormalized,
@@ -30,8 +33,9 @@ object EqCurveCalculator {
         return List(EQ_BAND_COUNT) { idx ->
             val d = deviceCurve.getOrElse(idx) { 0f }
             val b = boostOffsets.getOrElse(idx) { 0f }
+            val bt = brandTuningOffsets.getOrElse(idx) { 0f } * intensity
             val u = userBands.getOrElse(idx) { 0f }
-            (d + b + u + bassShelf[idx]).coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+            (d + b + bt + u + bassShelf[idx]).coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
         }
     }
 
@@ -93,6 +97,8 @@ object EqCurveCalculator {
             put("n", name.trim().ifEmpty { "Preset EQ" })
             put("m", settings.boostModeId)
             put("d", settings.deviceProfileId)
+            put("bt", settings.audioBrandTuningId)
+            put("bi", (settings.audioBrandTuningIntensity * 100f).roundToInt() / 100.0)
             put("p", (settings.preAmpDb * 10f).roundToInt() / 10.0)
             put("b", settings.bassBoostStrength)
             put("l", settings.loudnessBoostMb)
@@ -131,6 +137,8 @@ object EqCurveCalculator {
             val settings = EqProfileSettings(
                 boostModeId = json.optString("m", "custom_pro"),
                 deviceProfileId = json.optString("d", "universal_stereo"),
+                audioBrandTuningId = json.optString("bt", "none"),
+                audioBrandTuningIntensity = json.optDouble("bi", 1.0).toFloat().coerceIn(0f, 1f),
                 preAmpDb = json.optDouble("p", 0.0).toFloat().coerceIn(-6f, 12f),
                 userBandGainsDb = bands,
                 bassBoostStrength = json.optInt("b", 0).coerceIn(0, 1000),

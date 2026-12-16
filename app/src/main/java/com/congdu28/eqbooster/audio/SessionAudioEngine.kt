@@ -7,6 +7,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.congdu28.eqbooster.model.ChipsetDspProfile
 import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.EQ_PRE_CUTOFF_FREQUENCIES_HZ
 import com.congdu28.eqbooster.model.EngineMode
@@ -33,7 +34,11 @@ interface SessionAudioEngine {
 }
 
 object AudioEngineFactory {
-    fun create(sessionId: Int, mode: EngineMode): SessionAudioEngine {
+    fun create(
+        sessionId: Int,
+        mode: EngineMode,
+        dspProfile: ChipsetDspProfile? = null
+    ): SessionAudioEngine {
         val preferDynamics = when (mode) {
             EngineMode.AUTO, EngineMode.DYNAMICS_PROCESSING -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
             EngineMode.LEGACY -> false
@@ -41,7 +46,7 @@ object AudioEngineFactory {
 
         if (preferDynamics && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching {
-                return DynamicsProcessingEngine(sessionId)
+                return DynamicsProcessingEngine(sessionId, dspProfile)
             }
         }
         return LegacyAudioEffectEngine(sessionId)
@@ -49,12 +54,19 @@ object AudioEngineFactory {
 }
 
 @RequiresApi(Build.VERSION_CODES.P)
-class DynamicsProcessingEngine(private val sessionId: Int) : SessionAudioEngine {
+class DynamicsProcessingEngine(
+    private val sessionId: Int,
+    private val dspProfile: ChipsetDspProfile? = null
+) : SessionAudioEngine {
     private val processor: DynamicsProcessing
     private val channelCount: Int
     private var virtualizer: Virtualizer? = null
 
-    override val engineName: String = "Dynamics 10-Band"
+    override val engineName: String = when {
+        dspProfile == null -> "Dynamics 10-Band"
+        dspProfile.hiResMode -> "Dynamics 10-Band • Hi-Res"
+        else -> "Dynamics 10-Band • ${dspProfile.vendor.shortBadge}"
+    }
 
     init {
         val (created, channels) = createProcessor(sessionId)
@@ -92,10 +104,15 @@ class DynamicsProcessingEngine(private val sessionId: Int) : SessionAudioEngine 
         }
         processor.setPreEqAllChannelsTo(preEq)
 
+        val hiRes = dspProfile?.hiResMode == true
         val mbcActive = loudnessMb > 50 || bassStrength > 350
-        val mbcRatio = if (mbcActive) 1.55f + (loudnessMb / 1000f) * 0.75f else 1.0f
+        val mbcRatio = when {
+            !mbcActive -> 1.0f
+            hiRes -> 1.3f + (loudnessMb / 1000f) * 0.45f
+            else -> 1.55f + (loudnessMb / 1000f) * 0.75f
+        }
         val mbcThreshold = if (mbcActive) -20f - (loudnessMb / 1000f) * 6f else 0f
-        val mbcPostGain = if (mbcActive) (loudnessMb / 1000f) * 2.5f else 0f
+        val mbcPostGain = if (mbcActive) (loudnessMb / 1000f) * (if (hiRes) 1.8f else 2.5f) else 0f
 
         val mbc = DynamicsProcessing.Mbc(true, mbcActive, 3)
         val mbcCutoffs = floatArrayOf(220f, 3200f, 20000f)
@@ -172,8 +189,14 @@ class DynamicsProcessingEngine(private val sessionId: Int) : SessionAudioEngine 
     }
 
     private fun buildConfig(channelCount: Int): DynamicsProcessing.Config {
+        val variant = if (dspProfile?.favorFrequencyResolution != false) {
+            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION
+        } else {
+            DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION
+        }
+
         val builder = DynamicsProcessing.Config.Builder(
-            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            variant,
             channelCount,
             true,
             EQ_BAND_COUNT,
@@ -183,6 +206,9 @@ class DynamicsProcessingEngine(private val sessionId: Int) : SessionAudioEngine 
             0,
             true
         )
+        val frameMs = (dspProfile?.preferredFrameDurationMs ?: 10f).coerceIn(5f, 30f)
+        runCatching { builder.setPreferredFrameDuration(frameMs) }
+
         val preEq = DynamicsProcessing.Eq(true, true, EQ_BAND_COUNT)
         for (i in 0 until EQ_BAND_COUNT) {
             preEq.setBand(i, DynamicsProcessing.EqBand(true, EQ_PRE_CUTOFF_FREQUENCIES_HZ[i], 0f))

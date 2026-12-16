@@ -3,19 +3,25 @@ package com.congdu28.eqbooster
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.congdu28.eqbooster.audio.EqForegroundService
+import com.congdu28.eqbooster.audio.HardwareAudioInspector
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.data.DeviceProfileCatalog
 import com.congdu28.eqbooster.data.EqRepository
 import com.congdu28.eqbooster.model.AppSettings
+import com.congdu28.eqbooster.model.AudioBrandTuning
+import com.congdu28.eqbooster.model.AudioBrandTuningsCatalog
 import com.congdu28.eqbooster.model.BoostMode
 import com.congdu28.eqbooster.model.BoostModesCatalog
 import com.congdu28.eqbooster.model.CustomPreset
 import com.congdu28.eqbooster.model.DeviceProfile
 import com.congdu28.eqbooster.model.EngineMode
 import com.congdu28.eqbooster.model.EqCurveCalculator
+import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import com.congdu28.eqbooster.model.SessionMode
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class EqViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
@@ -26,8 +32,21 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     val deviceProfiles: List<DeviceProfile> = repository.deviceProfiles
     val detectedDevice: DetectedDeviceInfo = repository.detectedDevice
     val boostModes: List<BoostMode> = BoostModesCatalog.all
+    val audioBrandTunings: List<AudioBrandTuning> = AudioBrandTuningsCatalog.all
+
+    private val _hardwareInfo = MutableStateFlow(
+        HardwareAudioInspector.inspect(appContext, repository.settings.value.activeOutputRoute)
+    )
+    val hardwareInfo: StateFlow<HardwareAudioInfo> = _hardwareInfo.asStateFlow()
+
+    fun refreshHardwareInfo() {
+        val route = repository.settings.value.activeOutputRoute
+        _hardwareInfo.value = EqForegroundService.hardwareInfo.value
+            ?: HardwareAudioInspector.inspect(appContext, route)
+    }
 
     fun ensureServiceSynced() {
+        refreshHardwareInfo()
         if (repository.settings.value.isMasterEnabled) {
             EqForegroundService.startOrUpdate(appContext)
         }
@@ -57,6 +76,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     fun applyAutoDetectedDeviceProfile() {
         repository.selectDeviceProfile(detectedDevice.matchedProfile.id)
     }
+
+    fun setAudioBrandTuning(tuningId: String) = repository.setAudioBrandTuning(tuningId)
+    fun setAudioBrandTuningIntensity(intensity: Float) = repository.setAudioBrandTuningIntensity(intensity)
+    fun setChipsetOptimizationEnabled(enabled: Boolean) = repository.setChipsetOptimizationEnabled(enabled)
 
     fun setPreAmpDb(db: Float) = repository.setPreAmpDb(db)
     fun setBassBoostStrength(strength: Int) = repository.setBassBoostStrength(strength)

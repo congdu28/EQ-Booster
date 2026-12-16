@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
 private fun EqBoosterApp(viewModel: EqViewModel) {
     val settings by viewModel.settings.collectAsState()
     val runtimeState by viewModel.runtimeState.collectAsState()
+    val hardwareInfo by viewModel.hardwareInfo.collectAsState()
     val activeProfile = settings.currentProfile()
     val activeDeviceProfile = viewModel.resolveCurrentDeviceProfile(activeProfile.deviceProfileId)
 
@@ -156,12 +157,16 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                 0 -> BoostDashboardScreen(
                     settings = settings,
                     runtimeState = runtimeState,
+                    hardwareInfo = hardwareInfo,
                     detectedDevice = viewModel.detectedDevice,
                     activeDeviceProfile = activeDeviceProfile,
                     boostModes = viewModel.boostModes,
+                    audioBrandTunings = viewModel.audioBrandTunings,
                     onToggleMaster = viewModel::toggleMaster,
                     onBypassChanged = viewModel::setBypassed,
                     onSelectBoostMode = viewModel::selectBoostMode,
+                    onSelectBrandTuning = viewModel::setAudioBrandTuning,
+                    onBrandTuningIntensityChange = viewModel::setAudioBrandTuningIntensity,
                     onPreAmpChange = viewModel::setPreAmpDb,
                     onBassChange = viewModel::setBassBoostStrength,
                     onLoudnessChange = viewModel::setLoudnessBoostMb,
@@ -194,11 +199,14 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                 3 -> SettingsScreen(
                     settings = settings,
                     runtimeState = runtimeState,
+                    hardwareInfo = hardwareInfo,
                     detectedDevice = viewModel.detectedDevice,
                     onSessionModeChange = viewModel::setSessionMode,
                     onEngineModeChange = viewModel::setEngineMode,
                     onAutoSwitchChange = viewModel::setAutoSwitchByOutput,
-                    onAutoBootChange = viewModel::setAutoStartOnBoot
+                    onAutoBootChange = viewModel::setAutoStartOnBoot,
+                    onChipsetOptChange = viewModel::setChipsetOptimizationEnabled,
+                    onRefreshHardware = viewModel::refreshHardwareInfo
                 )
             }
         }

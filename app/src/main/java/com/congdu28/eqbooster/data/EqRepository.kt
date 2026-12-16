@@ -51,6 +51,22 @@ class EqRepository private constructor(context: Context) {
         updateSettings { it.copy(autoStartOnBoot = enabled) }
     }
 
+    fun setChipsetOptimizationEnabled(enabled: Boolean) {
+        updateSettings { it.copy(chipsetOptimizationEnabled = enabled) }
+    }
+
+    fun setAudioBrandTuning(tuningId: String) {
+        updateCurrentProfile { current ->
+            current.copy(audioBrandTuningId = tuningId)
+        }
+    }
+
+    fun setAudioBrandTuningIntensity(intensity: Float) {
+        updateCurrentProfile { current ->
+            current.copy(audioBrandTuningIntensity = intensity.coerceIn(0f, 1f))
+        }
+    }
+
     fun setActiveOutputRoute(route: OutputRoute) {
         updateSettings { it.copy(activeOutputRoute = route) }
     }
@@ -223,6 +239,7 @@ class EqRepository private constructor(context: Context) {
                 sessionMode = parseEnum(obj.optString("sessionMode"), SessionMode.HYBRID),
                 autoSwitchByOutput = obj.optBoolean("autoSwitchByOutput", true),
                 autoStartOnBoot = obj.optBoolean("autoStartOnBoot", false),
+                chipsetOptimizationEnabled = obj.optBoolean("chipsetOptimizationEnabled", true),
                 activeOutputRoute = parseEnum(obj.optString("activeOutputRoute"), OutputRoute.SPEAKER),
                 profilesByOutput = map,
                 customPresets = presets
@@ -256,6 +273,7 @@ class EqRepository private constructor(context: Context) {
             put("sessionMode", settings.sessionMode.name)
             put("autoSwitchByOutput", settings.autoSwitchByOutput)
             put("autoStartOnBoot", settings.autoStartOnBoot)
+            put("chipsetOptimizationEnabled", settings.chipsetOptimizationEnabled)
             put("activeOutputRoute", settings.activeOutputRoute.name)
             put("profilesByOutput", profilesObj)
             put("customPresets", presetsArr)
@@ -272,6 +290,8 @@ class EqRepository private constructor(context: Context) {
         return JSONObject().apply {
             put("boostModeId", profile.boostModeId)
             put("deviceProfileId", profile.deviceProfileId)
+            put("audioBrandTuningId", profile.audioBrandTuningId)
+            put("audioBrandTuningIntensity", profile.audioBrandTuningIntensity.toDouble())
             put("preAmpDb", profile.preAmpDb.toDouble())
             put("userBandGainsDb", bandsArr)
             put("bassBoostStrength", profile.bassBoostStrength)
@@ -291,6 +311,8 @@ class EqRepository private constructor(context: Context) {
         return EqProfileSettings(
             boostModeId = obj.optString("boostModeId", "balanced"),
             deviceProfileId = obj.optString("deviceProfileId", detectedDevice.matchedProfile.id),
+            audioBrandTuningId = obj.optString("audioBrandTuningId", "none"),
+            audioBrandTuningIntensity = obj.optDouble("audioBrandTuningIntensity", 1.0).toFloat().coerceIn(0f, 1f),
             preAmpDb = obj.optDouble("preAmpDb", 0.0).toFloat().coerceIn(-6f, 12f),
             userBandGainsDb = bands,
             bassBoostStrength = obj.optInt("bassBoostStrength", 0).coerceIn(0, 1000),

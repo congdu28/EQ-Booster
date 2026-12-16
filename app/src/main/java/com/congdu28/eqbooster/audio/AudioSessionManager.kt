@@ -1,7 +1,9 @@
 package com.congdu28.eqbooster.audio
 
 import com.congdu28.eqbooster.model.AppSettings
+import com.congdu28.eqbooster.model.AudioBrandTuning
 import com.congdu28.eqbooster.model.BoostMode
+import com.congdu28.eqbooster.model.ChipsetDspProfile
 import com.congdu28.eqbooster.model.DeviceProfile
 import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.EqCurveCalculator
@@ -26,6 +28,8 @@ class AudioSessionManager {
     private var lastProfile: EqProfileSettings = EqProfileSettings()
     private var lastDeviceProfile: DeviceProfile? = null
     private var lastBoostMode: BoostMode? = null
+    private var lastBrandTuning: AudioBrandTuning? = null
+    private var lastDspProfile: ChipsetDspProfile? = null
     private var isBypassed: Boolean = false
     private var lastErrorMessage: String? = null
 
@@ -35,7 +39,11 @@ class AudioSessionManager {
             activeAppSessions.add(sessionId)
             if (lastSettings.sessionMode != SessionMode.GLOBAL_MIX && !engines.containsKey(sessionId)) {
                 runCatching {
-                    engines[sessionId] = AudioEngineFactory.create(sessionId, lastSettings.engineMode)
+                    engines[sessionId] = AudioEngineFactory.create(
+                        sessionId = sessionId,
+                        mode = lastSettings.engineMode,
+                        dspProfile = activeDspProfileLocked()
+                    )
                 }.onFailure { err ->
                     lastErrorMessage = "Session $sessionId: ${err.message ?: err.javaClass.simpleName}"
                 }
@@ -57,18 +65,25 @@ class AudioSessionManager {
         profile: EqProfileSettings,
         deviceProfile: DeviceProfile,
         boostMode: BoostMode,
+        brandTuning: AudioBrandTuning,
+        dspProfile: ChipsetDspProfile?,
         bypassed: Boolean
     ): SessionApplySnapshot {
         val engineModeChanged = settings.engineMode != lastSettings.engineMode
         val sessionModeChanged = settings.sessionMode != lastSettings.sessionMode
+        val chipsetOptChanged = settings.chipsetOptimizationEnabled != lastSettings.chipsetOptimizationEnabled
+        val dspChanged = dspProfile?.hiResMode != lastDspProfile?.hiResMode ||
+            dspProfile?.preferredFrameDurationMs != lastDspProfile?.preferredFrameDurationMs
 
         lastSettings = settings
         lastProfile = profile
         lastDeviceProfile = deviceProfile
         lastBoostMode = boostMode
+        lastBrandTuning = brandTuning
+        lastDspProfile = dspProfile
         isBypassed = bypassed
 
-        if (engineModeChanged || sessionModeChanged) {
+        if (engineModeChanged || sessionModeChanged || chipsetOptChanged || dspChanged) {
             rebuildEnginesLocked()
         } else {
             ensureRequiredSessionsLocked()
@@ -90,6 +105,10 @@ class AudioSessionManager {
         activeAppSessions.clear()
     }
 
+    private fun activeDspProfileLocked(): ChipsetDspProfile? {
+        return if (lastSettings.chipsetOptimizationEnabled) lastDspProfile else null
+    }
+
     private fun rebuildEnginesLocked() {
         engines.values.forEach { runCatching { it.release() } }
         engines.clear()
@@ -101,10 +120,11 @@ class AudioSessionManager {
         val wantGlobal = lastSettings.sessionMode == SessionMode.GLOBAL_MIX ||
             lastSettings.sessionMode == SessionMode.HYBRID
         val wantAppSessions = lastSettings.sessionMode != SessionMode.GLOBAL_MIX
+        val dsp = activeDspProfileLocked()
 
         if (wantGlobal && !engines.containsKey(0)) {
             runCatching {
-                engines[0] = AudioEngineFactory.create(0, lastSettings.engineMode)
+                engines[0] = AudioEngineFactory.create(0, lastSettings.engineMode, dsp)
             }.onFailure { err ->
                 lastErrorMessage = "Global Mix (session 0) không khả dụng trên ROM này: ${err.message ?: err.javaClass.simpleName}"
             }
@@ -116,7 +136,7 @@ class AudioSessionManager {
             for (sid in activeAppSessions) {
                 if (!engines.containsKey(sid)) {
                     runCatching {
-                        engines[sid] = AudioEngineFactory.create(sid, lastSettings.engineMode)
+                        engines[sid] = AudioEngineFactory.create(sid, lastSettings.engineMode, dsp)
                     }.onFailure { err ->
                         lastErrorMessage = "Không thể gắn session $sid: ${err.message ?: err.javaClass.simpleName}"
                     }
@@ -131,13 +151,16 @@ class AudioSessionManager {
     private fun applyCurrentStateLocked(): SessionApplySnapshot {
         val deviceCurve = lastDeviceProfile?.correctionCurve ?: List(EQ_BAND_COUNT) { 0f }
         val boostOffsets = lastBoostMode?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
+        val brandOffsets = lastBrandTuning?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
         val recommendedPreAmp = lastDeviceProfile?.recommendedPreAmpDb ?: 0f
 
         val effectiveBands = EqCurveCalculator.computeEffectiveBands(
             deviceCurve = deviceCurve,
             boostOffsets = boostOffsets,
             userBands = lastProfile.userBandGainsDb,
-            bassStrength = lastProfile.bassBoostStrength
+            bassStrength = lastProfile.bassBoostStrength,
+            brandTuningOffsets = brandOffsets,
+            brandTuningIntensity = lastProfile.audioBrandTuningIntensity
         )
         val effectivePreAmp = EqCurveCalculator.computeEffectivePreAmpDb(
             userPreAmpDb = lastProfile.preAmpDb,

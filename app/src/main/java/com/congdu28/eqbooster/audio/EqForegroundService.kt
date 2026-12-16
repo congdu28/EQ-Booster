@@ -19,7 +19,9 @@ import com.congdu28.eqbooster.MainActivity
 import com.congdu28.eqbooster.R
 import com.congdu28.eqbooster.data.DeviceProfileCatalog
 import com.congdu28.eqbooster.data.EqRepository
+import com.congdu28.eqbooster.model.AudioBrandTuningsCatalog
 import com.congdu28.eqbooster.model.BoostModesCatalog
+import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,7 @@ class EqForegroundService : Service() {
     private lateinit var outputMonitor: OutputRouteMonitor
 
     private var currentRouteSnapshot = OutputRouteSnapshot(OutputRoute.SPEAKER, "Loa điện thoại")
+    private var currentHardwareInfo: HardwareAudioInfo? = null
     private var isBypassed = false
     private var receiverRegistered = false
 
@@ -67,6 +70,7 @@ class EqForegroundService : Service() {
 
         outputMonitor = OutputRouteMonitor(this) { routeSnap ->
             currentRouteSnapshot = routeSnap
+            refreshHardwareSnapshot(routeSnap.route)
             if (repository.settings.value.activeOutputRoute != routeSnap.route) {
                 repository.setActiveOutputRoute(routeSnap.route)
             } else {
@@ -145,6 +149,14 @@ class EqForegroundService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun refreshHardwareSnapshot(route: OutputRoute) {
+        val inspected = runCatching { HardwareAudioInspector.inspect(this, route) }.getOrNull()
+        if (inspected != null) {
+            currentHardwareInfo = inspected
+            _hardwareInfo.value = inspected
+        }
+    }
+
     private fun applyRepositorySettings() {
         val settings = repository.settings.value
         val profile = settings.currentProfile()
@@ -153,24 +165,37 @@ class EqForegroundService : Service() {
             profile.deviceProfileId
         )
         val boostMode = BoostModesCatalog.findById(profile.boostModeId)
+        val brandTuning = AudioBrandTuningsCatalog.findById(profile.audioBrandTuningId)
+        val hw = currentHardwareInfo ?: HardwareAudioInspector.inspect(this, currentRouteSnapshot.route).also {
+            currentHardwareInfo = it
+            _hardwareInfo.value = it
+        }
 
         val snapshot = sessionManager.applyConfiguration(
             settings = settings,
             profile = profile,
             deviceProfile = deviceProfile,
             boostMode = boostMode,
+            brandTuning = brandTuning,
+            dspProfile = hw.dspProfile,
             bypassed = isBypassed
         )
         publishRuntimeState(snapshot)
         updateNotification(
             isMasterEnabled = settings.isMasterEnabled,
             boostTitle = boostMode.title,
+            brandTitle = if (brandTuning.id == "none") "" else " • ${brandTuning.brandName}",
             deviceModelTitle = deviceProfile.modelName
         )
     }
 
     private fun publishRuntimeState(snapshot: SessionApplySnapshot) {
         val settings = repository.settings.value
+        val hw = currentHardwareInfo
+        val formatLabel = hw?.let {
+            "${it.outputCaps.maxSampleRateHz / 1000}kHz / ${it.outputCaps.bitDepthLabel}"
+        } ?: ""
+
         _runtimeState.value = ServiceRuntimeState(
             isServiceRunning = true,
             isMasterEnabled = settings.isMasterEnabled,
@@ -180,6 +205,8 @@ class EqForegroundService : Service() {
             globalSessionAttached = snapshot.globalSessionAttached,
             activeOutputRoute = currentRouteSnapshot.route,
             outputDeviceName = currentRouteSnapshot.deviceName,
+            chipsetSummary = hw?.socName ?: "",
+            outputFormatLabel = formatLabel,
             appliedBandsDb = snapshot.appliedBandsDb,
             effectivePreAmpDb = snapshot.effectivePreAmpDb,
             statusMessage = snapshot.statusMessage,
@@ -188,12 +215,15 @@ class EqForegroundService : Service() {
     }
 
     private fun promoteToForeground() {
+        val profile = repository.settings.value.currentProfile()
+        val brandTuning = AudioBrandTuningsCatalog.findById(profile.audioBrandTuningId)
         val notification = buildNotification(
             isMasterEnabled = repository.settings.value.isMasterEnabled,
-            boostTitle = BoostModesCatalog.findById(repository.settings.value.currentProfile().boostModeId).title,
+            boostTitle = BoostModesCatalog.findById(profile.boostModeId).title,
+            brandTitle = if (brandTuning.id == "none") "" else " • ${brandTuning.brandName}",
             deviceModelTitle = DeviceProfileCatalog.findById(
                 repository.deviceProfiles,
-                repository.settings.value.currentProfile().deviceProfileId
+                profile.deviceProfileId
             ).modelName
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -210,18 +240,20 @@ class EqForegroundService : Service() {
     private fun updateNotification(
         isMasterEnabled: Boolean,
         boostTitle: String,
+        brandTitle: String,
         deviceModelTitle: String
     ) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(
             NOTIFICATION_ID,
-            buildNotification(isMasterEnabled, boostTitle, deviceModelTitle)
+            buildNotification(isMasterEnabled, boostTitle, brandTitle, deviceModelTitle)
         )
     }
 
     private fun buildNotification(
         isMasterEnabled: Boolean,
         boostTitle: String,
+        brandTitle: String,
         deviceModelTitle: String
     ): Notification {
         val openIntent = PendingIntent.getActivity(
@@ -246,7 +278,7 @@ class EqForegroundService : Service() {
         )
 
         val title = if (isMasterEnabled) {
-            "EQ Booster đang bật • $boostTitle"
+            "EQ Booster • $boostTitle$brandTitle"
         } else {
             "EQ Booster đang tạm tắt"
         }
@@ -289,6 +321,9 @@ class EqForegroundService : Service() {
 
         private val _runtimeState = MutableStateFlow(ServiceRuntimeState())
         val runtimeState: StateFlow<ServiceRuntimeState> = _runtimeState.asStateFlow()
+
+        private val _hardwareInfo = MutableStateFlow<HardwareAudioInfo?>(null)
+        val hardwareInfo: StateFlow<HardwareAudioInfo?> = _hardwareInfo.asStateFlow()
 
         fun startOrUpdate(context: Context) {
             val intent = Intent(context, EqForegroundService::class.java).setAction(ACTION_START_OR_UPDATE)

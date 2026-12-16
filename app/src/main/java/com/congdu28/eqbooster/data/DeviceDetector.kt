@@ -53,7 +53,7 @@ object DeviceDetector {
         var bestScore = 0
 
         for (profile in profiles) {
-            if (profile.speakerType == SpeakerType.SIGNATURE) continue
+            if (profile.speakerType == SpeakerType.SIGNATURE || profile.speakerType == SpeakerType.HEADPHONE) continue
 
             var score = 0
             if (brandHint != null && profile.brandId == brandHint) {

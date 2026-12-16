@@ -214,6 +214,7 @@ fun DeviceProfilesScreen(
                                 SpeakerType.STEREO -> EqColors.EmeraldSafe
                                 SpeakerType.MONO -> EqColors.AmberWarn
                                 SpeakerType.SIGNATURE -> EqColors.CoralAccent
+                                SpeakerType.HEADPHONE -> androidx.compose.ui.graphics.Color(0xFFA78BFA)
                             }
                             Box(
                                 modifier = Modifier

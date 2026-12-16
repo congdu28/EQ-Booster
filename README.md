@@ -3,7 +3,9 @@
 Ứng dụng chỉnh Equalizer 10 dải tần và tăng âm thanh **toàn hệ thống Android** (áp dụng cho YouTube, Spotify, TikTok, Zing MP3, Game...), siêu nhẹ và tối ưu riêng theo từng hãng/dòng điện thoại.
 
 ## Tính năng chính
-- **Nhận diện máy & Cấu hình theo hãng/dòng điện thoại:** Tự nhận diện `Build.MANUFACTURER` / `Build.MODEL` để gợi ý đường cong bù âm cho Samsung, Xiaomi/Redmi/POCO, OPPO, Vivo/iQOO, Realme, HONOR/Huawei, Sony, Google Pixel/OnePlus/ASUS, kèm các bộ giả lập chất âm (Sony ClearAudio+, JBL Bass, Harman Target, Dolby/AKG, HTC BoomSound).
+- **Tối ưu phần cứng theo Chipset & Quét DSP hệ thống:** Tự nhận diện chip xử lý (**Qualcomm Snapdragon Hexagon DSP**, **MediaTek**, **Samsung Exynos**, **Google Tensor**...), đọc khả năng DAC thực tế (Sample Rate / Bit Depth / Hi-Res) để căn chỉnh khung xử lý `DynamicsProcessing`, đồng thời quét `AudioEffect.queryEffects()` để phát hiện xung đột với Dolby Atmos / Dirac / SoundAlive.
+- **Tuning Hãng Âm Thanh Nổi Tiếng (14 hãng):** Tùy chọn chất âm đặc trưng của **Bose, Harman Kardon, JBL, Sony ClearAudio+, Sony Extra Bass, Marshall, Focal, Sennheiser, Bang & Olufsen, Bowers & Wilkins, Devialet, Beats, Klipsch** kèm thanh kéo độ đậm `0%–100%`.
+- **Nhận diện máy & Tai nghe AutoEQ:** Tự nhận diện `Build.MANUFACTURER` / `Build.MODEL` để gợi ý đường cong bù âm cho Samsung, Xiaomi/Redmi/POCO, OPPO, Vivo/iQOO, Realme, HONOR/Huawei, Sony, Google Pixel/OnePlus/ASUS + 10 mẫu tai nghe AutoEQ phổ biến (AirPods Pro 2, Sony XM5, Galaxy Buds, JBL, Bose, Marshall, IEM...).
 - **Dual-Engine DSP an toàn:** Ưu tiên `DynamicsProcessing` 10-band (`31Hz–16kHz`) + nén đa băng + **Limiter chống rè bảo vệ loa** trên Android 9+, tự động lùi về `Equalizer + BassBoost + LoudnessEnhancer` trên ROM đặc thù.
 - **10 chế độ Boost nhanh:** Cân Bằng Chuẩn, Tăng Âm An Toàn, Mega Bass, Giọng Hát & Podcast, Game FPS / Bước Chân, Xem Phim 3D, EDM / Vinahouse, Acoustic & Bolero, Ban Đêm Dịu Tai, Tùy Chỉnh Thủ Công.
 - **Nhấn giữ So sánh A/B:** Giữ nút so sánh để nghe ngay âm thanh gốc trước/sau khi boost.
