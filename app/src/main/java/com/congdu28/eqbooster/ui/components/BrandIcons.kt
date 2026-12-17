@@ -4,13 +4,16 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -30,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.congdu28.eqbooster.R
@@ -222,13 +226,289 @@ fun AudioBrandIcon(
 }
 
 @Composable
+fun AudioBrandWordmark(
+    brandId: String,
+    modifier: Modifier = Modifier
+) {
+    val c = EqTheme.colors
+    Box(
+        modifier = modifier.height(22.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        when (brandId) {
+            "none" -> Canvas(modifier = Modifier.width(36.dp).height(16.dp)) {
+                val cy = size.height / 2f
+                drawLine(
+                    color = c.textPrimary,
+                    start = Offset(0f, cy),
+                    end = Offset(size.width, cy),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawCircle(
+                    color = c.textPrimary,
+                    radius = 3.dp.toPx(),
+                    center = Offset(size.width / 2f, cy)
+                )
+            }
+
+            "bose" -> Text(
+                text = "BOSE",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontStyle = FontStyle.Italic,
+                letterSpacing = 0.8.sp,
+                color = c.textPrimary
+            )
+
+            "harman_kardon" -> Column(verticalArrangement = Arrangement.spacedBy(1.5.dp)) {
+                Text(
+                    text = "harman/kardon",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp,
+                    color = c.textPrimary
+                )
+                Box(
+                    modifier = Modifier
+                        .width(50.dp)
+                        .height(1.dp)
+                        .background(c.textSecondary.copy(alpha = 0.55f))
+                )
+            }
+
+            "jbl" -> Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFFFF5500))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "JBL",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    lineHeight = 12.sp
+                )
+            }
+
+            "sony_clear" -> Text(
+                text = "SONY",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif,
+                letterSpacing = 1.sp,
+                color = c.textPrimary
+            )
+
+            "sony_xbass" -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0xFF5E5CE6))
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "XB",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        lineHeight = 11.sp
+                    )
+                }
+                Text(
+                    text = "SONY",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif,
+                    letterSpacing = 0.8.sp,
+                    color = c.textPrimary
+                )
+            }
+
+            "marshall" -> Text(
+                text = "Marshall",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                fontStyle = FontStyle.Italic,
+                fontFamily = FontFamily.Serif,
+                color = Color(0xFFD4AF37)
+            )
+
+            "focal" -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Canvas(modifier = Modifier.size(14.dp)) {
+                    val r = size.minDimension * 0.44f
+                    val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                    drawCircle(
+                        color = Color(0xFFEF4444),
+                        radius = r,
+                        center = center,
+                        style = stroke
+                    )
+                    drawCircle(
+                        color = Color(0xFFEF4444),
+                        radius = 2.dp.toPx(),
+                        center = center
+                    )
+                }
+                Text(
+                    text = "FOCAL",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = c.textPrimary
+                )
+            }
+
+            "sennheiser" -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 16.dp, height = 13.dp)
+                        .clip(RoundedCornerShape(3.5.dp))
+                        .background(Color(0xFF0EA5E9))
+                        .padding(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    VectorBrandLogo(R.drawable.ic_logo_sennheiser, Color.White, 0.90f)
+                }
+                Text(
+                    text = "SENNHEISER",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                    color = c.textPrimary
+                )
+            }
+
+            "bang_olufsen" -> Text(
+                text = "B&O",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                color = c.textPrimary
+            )
+
+            "bowers_wilkins" -> Text(
+                text = "B&W",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif,
+                color = if (c.isDark) Color(0xFFE8D8BE) else c.textPrimary
+            )
+
+            "devialet" -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Canvas(modifier = Modifier.size(14.dp)) {
+                    val w = size.width * 0.92f
+                    val h = size.height * 0.70f
+                    drawOval(
+                        color = Color(0xFFE8C37A),
+                        topLeft = Offset(center.x - w / 2f, center.y - h / 2f),
+                        size = Size(w, h),
+                        style = Stroke(width = 1.7.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color(0xFFE8C37A),
+                        radius = h * 0.25f,
+                        center = center
+                    )
+                }
+                Text(
+                    text = "DEVIALET",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = c.textPrimary
+                )
+            }
+
+            "beats" -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(15.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFE01F3D)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "b",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        lineHeight = 10.sp
+                    )
+                }
+                Text(
+                    text = "beats",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.textPrimary
+                )
+            }
+
+            "klipsch" -> Text(
+                text = "Klipsch",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFFE07A38)
+            )
+
+            else -> Text(
+                text = "EQ",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = c.textPrimary
+            )
+        }
+    }
+}
+
+@Composable
 fun DeviceBrandIcon(
     profileId: String,
     brandId: String,
     speakerType: SpeakerType,
     selected: Boolean,
+    size: Dp = 42.dp,
+    cornerRadius: Dp = 11.dp,
     modifier: Modifier = Modifier
 ) {
+    val c = EqTheme.colors
+    val hasBrandVisual = when {
+        profileId == "hp_airpods_pro2" ||
+            profileId == "hp_sony_xm5" || profileId == "sig_sony_clearaudio" || brandId == "sony" ||
+            profileId == "hp_galaxy_buds_pro" || brandId == "samsung" ||
+            profileId == "hp_jbl_tune_live" || profileId == "sig_jbl_bass" ||
+            profileId == "hp_bose_qc_ultra" ||
+            profileId == "hp_redmi_buds" || brandId == "xiaomi" ||
+            profileId == "sig_samsung_dolby" ||
+            profileId == "hp_marshall_major" ||
+            profileId == "sig_harman_target" ||
+            profileId == "huawei_series" ||
+            profileId == "honor_series" || brandId == "honor" ||
+            profileId == "google_pixel" ||
+            profileId == "oneplus_series" ||
+            profileId == "asus_rog" ||
+            brandId == "oppo" || brandId == "vivo" || brandId == "realme" -> true
+        else -> false
+    }
+
     val style = when {
         profileId == "hp_airpods_pro2" -> BrandBadgeStyle(Color(0xFF242428), Color.White, Color(0xFFD1D5DB), Color(0x38FFFFFF))
         profileId == "hp_sony_xm5" || profileId == "sig_sony_clearaudio" || brandId == "sony" ->
@@ -263,15 +543,33 @@ fun DeviceBrandIcon(
             BrandBadgeStyle(Color(0xFF415FFF), Color.White, Color(0xFFC7D2FE), Color(0x40FFFFFF))
         brandId == "realme" ->
             BrandBadgeStyle(Color(0xFFFFC915), Color(0xFF111827), Color(0xFF111827), Color(0x40000000))
-        speakerType == SpeakerType.HEADPHONE ->
-            BrandBadgeStyle(Color(0xFF0D9488), Color.White, Color(0xFF99F6E4), Color(0x40FFFFFF))
-        speakerType == SpeakerType.SIGNATURE ->
-            BrandBadgeStyle(Color(0xFF4F46E5), Color.White, Color(0xFFC7D2FE), Color(0x40FFFFFF))
         else ->
-            BrandBadgeStyle(Color(0xFF334155), Color.White, Color(0xFF94A3B8), Color(0x38FFFFFF))
+            BrandBadgeStyle(
+                background = c.surfaceElevated,
+                foreground = if (selected) c.accent else c.textPrimary.copy(alpha = 0.88f),
+                accent = c.accent,
+                border = if (selected) c.accent else c.separator
+            )
     }
 
-    BrandMedallionBox(style = style, selected = selected, modifier = modifier) { fg, _ ->
+    val shape = RoundedCornerShape(cornerRadius)
+    val tileBg = if (hasBrandVisual) style.background else style.background
+    val tileBorder = if (hasBrandVisual) {
+        if (selected) c.accent else style.border
+    } else {
+        style.border
+    }
+    val fg = style.foreground
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(tileBg)
+            .border(if (selected) 1.dp else 0.5.dp, tileBorder, shape)
+            .padding(6.dp),
+        contentAlignment = Alignment.Center
+    ) {
         val mappedDrawable = when {
             profileId == "hp_airpods_pro2" -> R.drawable.ic_logo_apple
             profileId == "hp_sony_xm5" || profileId == "sig_sony_clearaudio" -> R.drawable.ic_logo_sony
@@ -295,10 +593,10 @@ fun DeviceBrandIcon(
         }
 
         when {
-            mappedDrawable != null -> VectorBrandLogo(mappedDrawable, fg, 0.88f)
+            mappedDrawable != null -> VectorBrandLogo(mappedDrawable, fg, 0.86f)
             profileId == "hp_marshall_major" -> Text(
-                text = "Marshall",
-                fontSize = 9.5.sp,
+                text = "M",
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 fontStyle = FontStyle.Italic,
                 fontFamily = FontFamily.Serif,
@@ -306,39 +604,72 @@ fun DeviceBrandIcon(
             )
             profileId == "sig_harman_target" -> Text(
                 text = "h/k",
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = fg
             )
             brandId == "realme" -> Text(
-                text = "realme",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.2).sp,
+                text = "R",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
                 color = fg
             )
             speakerType == SpeakerType.HEADPHONE -> Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
-                val r = size.minDimension * 0.42f
-                val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-                drawArc(fg, 180f, 180f, false, Offset(center.x - r, center.y - r * 0.8f), Size(r * 2f, r * 1.8f), style = stroke)
-                drawRoundRect(fg, Offset(center.x - r - 2.dp.toPx(), center.y - 1.dp.toPx()), Size(4.2.dp.toPx(), 7.5.dp.toPx()), CornerRadius(3f, 3f))
-                drawRoundRect(fg, Offset(center.x + r - 2.dp.toPx(), center.y - 1.dp.toPx()), Size(4.2.dp.toPx(), 7.5.dp.toPx()), CornerRadius(3f, 3f))
+                val r = this.size.minDimension * 0.42f
+                val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
+                drawArc(fg, 180f, 180f, false, Offset(center.x - r, center.y - r * 0.78f), Size(r * 2f, r * 1.75f), style = stroke)
+                drawRoundRect(fg, Offset(center.x - r - 1.5.dp.toPx(), center.y - 1.dp.toPx()), Size(3.6.dp.toPx(), 7.dp.toPx()), CornerRadius(3f, 3f))
+                drawRoundRect(fg, Offset(center.x + r - 2.1.dp.toPx(), center.y - 1.dp.toPx()), Size(3.6.dp.toPx(), 7.dp.toPx()), CornerRadius(3f, 3f))
             }
             speakerType == SpeakerType.SIGNATURE -> Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                val w = size.width
-                val h = size.height
-                val sw = 2.1.dp.toPx()
+                val w = this.size.width
+                val h = this.size.height
+                val sw = 2.dp.toPx()
                 drawLine(fg, Offset(w * 0.15f, h * 0.7f), Offset(w * 0.15f, h * 0.3f), sw, StrokeCap.Round)
                 drawLine(fg, Offset(w * 0.38f, h * 0.9f), Offset(w * 0.38f, h * 0.1f), sw, StrokeCap.Round)
                 drawLine(fg, Offset(w * 0.62f, h * 0.8f), Offset(w * 0.62f, h * 0.2f), sw, StrokeCap.Round)
                 drawLine(fg, Offset(w * 0.85f, h * 0.65f), Offset(w * 0.85f, h * 0.35f), sw, StrokeCap.Round)
             }
-            else -> Text(
-                text = if (speakerType == SpeakerType.MONO) "Mono" else "Stereo",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = fg
-            )
+            speakerType == SpeakerType.STEREO -> Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                val w = this.size.width
+                val h = this.size.height
+                val sw = 1.6.dp.toPx()
+                val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val boxW = w * 0.41f
+                val boxH = h * 0.82f
+                val topY = (h - boxH) / 2f
+                listOf(w * 0.04f, w * 0.55f).forEach { leftX ->
+                    drawRoundRect(
+                        color = fg,
+                        topLeft = Offset(leftX, topY),
+                        size = Size(boxW, boxH),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                        style = stroke
+                    )
+                    val cx = leftX + boxW / 2f
+                    drawCircle(fg, radius = 1.3.dp.toPx(), center = Offset(cx, topY + boxH * 0.27f))
+                    drawCircle(fg, radius = boxW * 0.27f, center = Offset(cx, topY + boxH * 0.64f), style = stroke)
+                }
+            }
+            else -> Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                val w = this.size.width
+                val h = this.size.height
+                val sw = 1.7.dp.toPx()
+                val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val boxW = w * 0.56f
+                val boxH = h * 0.84f
+                val leftX = (w - boxW) / 2f
+                val topY = (h - boxH) / 2f
+                drawRoundRect(
+                    color = fg,
+                    topLeft = Offset(leftX, topY),
+                    size = Size(boxW, boxH),
+                    cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx()),
+                    style = stroke
+                )
+                drawCircle(fg, radius = 1.5.dp.toPx(), center = Offset(w / 2f, topY + boxH * 0.27f))
+                drawCircle(fg, radius = boxW * 0.27f, center = Offset(w / 2f, topY + boxH * 0.64f), style = stroke)
+            }
         }
     }
 }

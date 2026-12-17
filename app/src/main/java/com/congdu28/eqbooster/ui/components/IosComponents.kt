@@ -184,6 +184,7 @@ fun IosSectionHeader(
     title: String,
     trailingText: String? = null,
     onTrailingClick: (() -> Unit)? = null,
+    trailingColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val c = EqTheme.colors
@@ -217,7 +218,7 @@ fun IosSectionHeader(
                 text = trailingText,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = c.accent,
+                color = trailingColor ?: c.accent,
                 maxLines = 1,
                 softWrap = false,
                 style = TextStyle(fontFeatureSettings = "tnum"),
