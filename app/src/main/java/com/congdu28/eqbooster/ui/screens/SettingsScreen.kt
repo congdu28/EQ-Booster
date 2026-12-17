@@ -316,7 +316,7 @@ fun SettingsScreen(
                             is UpdateState.Downloading -> "Đang tải v${updateState.info.versionName} (${(updateState.progressFraction * 100).toInt()}%)"
                             is UpdateState.ReadyToInstall -> "Đã tải xong v${updateState.info.versionName}"
                             is UpdateState.UpToDate -> "Bạn đang dùng bản mới nhất (v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE})"
-                            is UpdateState.Checking -> "Đang kiểm tra trên GitHub Releases..."
+                            is UpdateState.Checking -> "Đang kiểm tra phiên bản mới..."
                             is UpdateState.Error -> updateState.message
                             UpdateState.Idle -> "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
                         }

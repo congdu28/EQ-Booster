@@ -1,5 +1,10 @@
 # Lịch sử phiên bản EQ Booster
 
+## v2.6
+- **Tăng cường bảo mật & ẩn thông tin mã nguồn:** Ẩn toàn bộ liên kết máy chủ mã nguồn khỏi giao diện, thông báo lỗi và siêu dữ liệu đóng gói (`vcsInfo = false`, giải mã động endpoint).
+- **Xác thực chữ ký APK khi cập nhật:** Tự động kiểm tra gói tải về đúng `applicationId` và khớp chứng chỉ SHA-256 trước khi cho phép cài đặt, đồng thời chặn chuyển hướng ngoài tên miền tin cậy.
+- **Chống trích xuất dữ liệu & làm rối mã R8 chặt hơn:** Tắt sao lưu ADB (`allowBackup="false"`), chặn hoàn toàn HTTP không mã hóa (`networkSecurityConfig`), bỏ log debug và gom gói lớp R8.
+
 ## v2.5
 - **Tự phục hồi DSP (DSP Self-Healing):** Tự động phát hiện khi ROM hoặc cuộc gọi/quay video thu hồi quyền `AudioEffect` và tự gắn lại bộ xử lý âm thanh ngay khi phát nhạc lại mà không cần bật tắt thủ công.
 - **Ngủ thông minh tiết kiệm pin (Smart Audio Idle):** Tự hạ tải DSP sau 90 giây không phát nhạc và bật lại tức thì khi mở YouTube, Spotify, TikTok hoặc Game (có công tắc tùy chỉnh trong Cài đặt).

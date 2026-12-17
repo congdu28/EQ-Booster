@@ -110,7 +110,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 }.onFailure { err ->
                     if (!silent) {
                         _updateState.value = UpdateState.Error(
-                            "Không thể kiểm tra bản mới: ${err.message ?: "Kiểm tra lại kết nối mạng"}"
+                            AppUpdater.sanitizeErrorMessage(
+                                err,
+                                fallback = "Không thể kiểm tra bản mới. Kiểm tra lại kết nối mạng."
+                            )
                         )
                     }
                 }
@@ -163,7 +166,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onFailure { err ->
                 _updateState.value = UpdateState.Error(
-                    err.message ?: "Tải xuống bản cập nhật thất bại."
+                    AppUpdater.sanitizeErrorMessage(
+                        err,
+                        fallback = "Tải xuống bản cập nhật thất bại. Vui lòng thử lại."
+                    )
                 )
             }
         }

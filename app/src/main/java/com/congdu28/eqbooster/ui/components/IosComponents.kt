@@ -1027,7 +1027,7 @@ fun AppUpdateDialog(
             ) {
                 when (updateState) {
                     is UpdateState.Checking -> {
-                        Text("Đang kết nối GitHub Releases...", fontSize = 13.sp, color = c.textSecondary)
+                        Text("Đang kết nối máy chủ cập nhật...", fontSize = 13.sp, color = c.textSecondary)
                         LinearProgressIndicator(
                             modifier = Modifier.fillMaxWidth().clip(CircleShape),
                             color = c.accent,

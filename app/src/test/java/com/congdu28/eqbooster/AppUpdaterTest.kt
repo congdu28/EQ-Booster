@@ -105,4 +105,33 @@ class AppUpdaterTest {
         assertTrue(parsed.isUpdateAvailable)
         assertEquals("EQ-Booster-v2.4.apk", parsed.apkFileName)
     }
+
+    @Test
+    fun isTrustedUpdateUrl_allowsOnlyOfficialHttpsHosts() {
+        assertTrue(AppUpdater.isTrustedUpdateUrl("https://github.com/congdu28/EQ-Booster/releases/download/v2.6/EQ-Booster-v2.6.apk"))
+        assertTrue(AppUpdater.isTrustedUpdateUrl("https://api.github.com/repos/congdu28/EQ-Booster/releases/latest"))
+        assertTrue(AppUpdater.isTrustedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset/test.apk"))
+        assertTrue(AppUpdater.isTrustedUpdateUrl("https://release-assets.githubusercontent.com/asset.apk"))
+
+        assertFalse(AppUpdater.isTrustedUpdateUrl("http://github.com/congdu28/EQ-Booster/releases/download/v2.6/EQ.apk"))
+        assertFalse(AppUpdater.isTrustedUpdateUrl("https://evil.example.com/EQ-Booster.apk"))
+        assertFalse(AppUpdater.isTrustedUpdateUrl("https://github.com.evil.com/EQ.apk"))
+        assertFalse(AppUpdater.isTrustedUpdateUrl("not-a-url"))
+    }
+
+    @Test
+    fun sanitizeErrorMessage_redactsUrlsAndHostnames_whilePreservingSafeMessages() {
+        val redacted = AppUpdater.sanitizeErrorMessage(
+            IllegalStateException("Unable to resolve host \"api.github.com\": No address associated with https://github.com/congdu28/EQ-Booster")
+        )
+        assertFalse(redacted.contains("github", ignoreCase = true))
+        assertFalse(redacted.contains("congdu28", ignoreCase = true))
+        assertFalse(redacted.contains("eq-booster", ignoreCase = true))
+        assertFalse(redacted.contains("http", ignoreCase = true))
+
+        val sigError = AppUpdater.sanitizeErrorMessage(
+            IllegalStateException("Gói cập nhật không khớp chữ ký bảo mật.")
+        )
+        assertEquals("Gói cập nhật không khớp chữ ký bảo mật.", sigError)
+    }
 }

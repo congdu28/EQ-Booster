@@ -61,6 +61,9 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+            vcsInfo {
+                include = false
+            }
         }
     }
 
@@ -70,6 +73,7 @@ android {
                 "META-INF/AL2.0",
                 "META-INF/LGPL2.1",
                 "META-INF/*.version",
+                "META-INF/version-control-info.textproto",
                 "DebugProbesKt.bin"
             )
         }
