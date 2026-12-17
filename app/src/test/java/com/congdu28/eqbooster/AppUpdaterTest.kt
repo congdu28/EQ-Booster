@@ -54,4 +54,55 @@ class AppUpdaterTest {
 
         assertEquals("EQ-Booster-v1.9.apk", AppUpdater.sanitizeApkFileName("../../etc/EQ-Booster-v1.9.apk", "v1.9"))
     }
+
+    @Test
+    fun parseReleasesListJson_skipsDraftAndPrereleaseAndPicksLatestApk() {
+        val releasesArray = """
+            [
+              {
+                "tag_name": "v2.5-beta",
+                "draft": false,
+                "prerelease": true,
+                "assets": [
+                  {
+                    "name": "EQ-Booster-v2.5-beta.apk",
+                    "size": 1500000,
+                    "browser_download_url": "https://github.com/congdu28/EQ-Booster/releases/download/v2.5-beta/EQ-Booster-v2.5-beta.apk"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v2.5",
+                "draft": true,
+                "prerelease": false,
+                "assets": [
+                  {
+                    "name": "EQ-Booster-v2.5.apk",
+                    "size": 1500000,
+                    "browser_download_url": "https://github.com/congdu28/EQ-Booster/releases/download/v2.5/EQ-Booster-v2.5.apk"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v2.4",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/congdu28/EQ-Booster/releases/tag/v2.4",
+                "assets": [
+                  {
+                    "name": "EQ-Booster-v2.4.apk",
+                    "size": 1520000,
+                    "browser_download_url": "https://github.com/congdu28/EQ-Booster/releases/download/v2.4/EQ-Booster-v2.4.apk"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val parsed = AppUpdater.parseReleasesListJson(releasesArray, "2.3")
+        assertNotNull(parsed)
+        assertEquals("2.4", parsed!!.versionName)
+        assertTrue(parsed.isUpdateAvailable)
+        assertEquals("EQ-Booster-v2.4.apk", parsed.apkFileName)
+    }
 }

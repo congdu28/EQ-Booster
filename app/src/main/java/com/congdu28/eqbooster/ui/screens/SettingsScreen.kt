@@ -1,9 +1,6 @@
 package com.congdu28.eqbooster.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -109,6 +106,7 @@ fun SettingsScreen(
     var showEffectsList by remember { mutableStateOf(false) }
     var tileFeedback by remember { mutableStateOf<String?>(null) }
     var audioSettingsHint by remember { mutableStateOf<String?>(null) }
+    var backgroundSetupHint by remember { mutableStateOf<String?>(null) }
 
     fun toggleSection(key: String) {
         expandedKey = if (expandedKey == key) "" else key
@@ -673,32 +671,40 @@ fun SettingsScreen(
                         IosHairlineDivider()
 
                         Text(
-                            text = "Chọn \"Không hạn chế\" trong cài đặt Pin để hệ thống (Xiaomi/OPPO/Samsung) không tắt EQ khi khóa màn hình.",
+                            text = "Bật Tự khởi chạy (Auto-Start) và chọn \"Không hạn chế\" trong cài đặt Pin để hệ thống (Xiaomi/OPPO/Samsung) không tắt EQ khi khóa màn hình.",
                             fontSize = 12.sp,
                             color = c.textSecondary
                         )
-                        IosActionButton(
-                            label = "Mở Cài Đặt Tiết Kiệm Pin",
-                            isPrimary = false,
-                            onClick = {
-                                val opened = runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }.isSuccess
-                                if (!opened) {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                data = Uri.fromParts("package", context.packageName, null)
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IosActionButton(
+                                label = "Tự khởi chạy",
+                                isPrimary = false,
+                                onClick = {
+                                    val res = SystemAudioSettingsLauncher.openAutoStartSettings(context)
+                                    backgroundSetupHint = res.guidanceMessage
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            IosActionButton(
+                                label = "Tắt hạn chế pin",
+                                isPrimary = false,
+                                onClick = {
+                                    val res = SystemAudioSettingsLauncher.openBatteryOptimizationSettings(context)
+                                    backgroundSetupHint = res.guidanceMessage
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        backgroundSetupHint?.let { hint ->
+                            Text(
+                                text = hint,
+                                fontSize = 12.sp,
+                                color = c.accent
+                            )
+                        }
                     }
                 }
 

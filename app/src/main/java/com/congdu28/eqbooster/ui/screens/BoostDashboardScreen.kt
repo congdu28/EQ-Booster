@@ -50,6 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.congdu28.eqbooster.audio.SystemAudioSettingsLauncher
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.model.AppSettings
@@ -136,11 +139,27 @@ fun BoostDashboardScreen(
     }
 
     var holdingCompare by remember { mutableStateOf(false) }
-    var audioSettingsHint by remember { mutableStateOf<String?>(null) }
+    var setupHint by remember { mutableStateOf<String?>(null) }
     var brandsExpanded by remember { mutableStateOf(false) }
     var modesExpanded by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     var resetFeedback by remember { mutableStateOf<String?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isBatteryUnrestricted by remember {
+        mutableStateOf(SystemAudioSettingsLauncher.isIgnoringBatteryOptimizations(context))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isBatteryUnrestricted = SystemAudioSettingsLauncher.isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val compareScale by animateFloatAsState(
         targetValue = if (holdingCompare) 0.97f else 1f,
@@ -190,7 +209,7 @@ fun BoostDashboardScreen(
             )
         }
 
-        // EQ Conflict Prevention Advisory (single layer)
+        // 3-Item Setup Recommendations Card (single layer)
         if (!settings.eqConflictTipDismissed) {
             item(key = "boost_conflict_tip") {
                 IosGroupedCard(
@@ -205,60 +224,77 @@ fun BoostDashboardScreen(
                             SettingsCategoryIcon(kind = "warning")
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Tắt EQ gốc để âm sạch nhất",
-                                    fontSize = 14.sp,
+                                    text = "Đề xuất thiết lập ổn định",
+                                    fontSize = 14.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = c.warning
                                 )
                                 Text(
-                                    text = "Tránh 2 bộ EQ chồng nhau gây rè tiếng",
-                                    fontSize = 11.sp,
+                                    text = "Hoàn tất 3 mục sau để EQ chạy mượt và không bị ghi đè",
+                                    fontSize = 11.5.sp,
                                     color = c.textSecondary
                                 )
                             }
                         }
 
-                        val bodyText = if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
-                            "Máy bạn đang có sẵn ${hardwareInfo.detectedSystemSuites.joinToString(", ")}. Hãy vào Cài đặt âm thanh tắt tạm mục này (và tắt EQ trong Spotify / Zing MP3) để EQ Booster cho chất âm chuẩn nhất."
+                        IosHairlineDivider()
+
+                        val eqDesc = if (hardwareInfo.detectedSystemSuites.isNotEmpty()) {
+                            "Máy có ${hardwareInfo.detectedSystemSuites.joinToString(", ")}. Tắt EQ gốc & EQ trong Spotify/Zing để tránh chồng hiệu ứng."
                         } else {
-                            "Hãy tắt tạm hiệu ứng âm thanh có sẵn của máy (Dolby Atmos, Xiaomi Sound, SoundAlive...) và tắt EQ trong app nhạc (Spotify, Zing MP3) khi dùng EQ Booster."
+                            "Tắt hiệu ứng có sẵn của máy (Dolby Atmos, Xiaomi Sound, SoundAlive) & EQ trong app nhạc."
                         }
-                        Text(
-                            text = bodyText,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            color = c.textSecondary
+                        SetupRecommendationRow(
+                            title = "1. Tắt các EQ khác tránh ghi đè",
+                            subtitle = eqDesc,
+                            actionLabel = "Mở EQ",
+                            onAction = {
+                                val res = SystemAudioSettingsLauncher.openSystemAudioEffects(context)
+                                setupHint = res.guidanceMessage
+                            }
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            IosActionButton(
-                                label = "Mở Âm Thanh",
-                                isPrimary = false,
-                                onClick = {
-                                    val res = SystemAudioSettingsLauncher.openSystemAudioEffects(context)
-                                    audioSettingsHint = res.guidanceMessage
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            IosActionButton(
-                                label = "Đã hiểu, ẩn đi",
-                                isPrimary = true,
-                                onClick = onDismissConflictTip,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        IosHairlineDivider()
 
-                        audioSettingsHint?.let { hint ->
+                        SetupRecommendationRow(
+                            title = "2. Bật Tự khởi chạy (Auto-Start)",
+                            subtitle = "Giúp EQ Booster tự chạy nền ổn định sau khi khởi động lại máy.",
+                            actionLabel = "Tự khởi chạy",
+                            onAction = {
+                                val res = SystemAudioSettingsLauncher.openAutoStartSettings(context)
+                                setupHint = res.guidanceMessage
+                            }
+                        )
+
+                        IosHairlineDivider()
+
+                        SetupRecommendationRow(
+                            title = "3. Tắt hạn chế tiết kiệm pin",
+                            subtitle = "Chọn \"Không hạn chế\" để hệ thống không tắt EQ khi khóa màn hình.",
+                            actionLabel = if (isBatteryUnrestricted) "Đã tắt ✓" else "Tắt giới hạn",
+                            isCompleted = isBatteryUnrestricted,
+                            onAction = {
+                                val res = SystemAudioSettingsLauncher.openBatteryOptimizationSettings(context)
+                                isBatteryUnrestricted = SystemAudioSettingsLauncher.isIgnoringBatteryOptimizations(context)
+                                setupHint = res.guidanceMessage
+                            }
+                        )
+
+                        setupHint?.let { hint ->
                             Text(
                                 text = hint,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = c.accent
                             )
                         }
+
+                        IosActionButton(
+                            label = "Đã thiết lập xong, ẩn đề xuất",
+                            isPrimary = true,
+                            onClick = onDismissConflictTip,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -768,6 +804,64 @@ fun BoostDashboardScreen(
                 )
             }
         )
+    }
+}
+
+@Composable
+private fun SetupRecommendationRow(
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    isCompleted: Boolean = false,
+    onAction: () -> Unit
+) {
+    val c = EqTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textPrimary
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.5.sp,
+                lineHeight = 15.5.sp,
+                color = c.textSecondary
+            )
+        }
+
+        val pillBg = if (isCompleted) c.green.copy(alpha = 0.16f) else c.surfaceElevated
+        val pillBorder = if (isCompleted) c.green.copy(alpha = 0.45f) else c.separator
+        val pillText = if (isCompleted) c.green else c.accent
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(pillBg)
+                .border(0.75.dp, pillBorder, RoundedCornerShape(10.dp))
+                .iosPressable(enabled = !isCompleted, hapticOnClick = true, onClick = onAction)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = actionLabel,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = pillText,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 

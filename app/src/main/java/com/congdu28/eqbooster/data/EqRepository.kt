@@ -219,7 +219,7 @@ class EqRepository private constructor(context: Context) {
             current.copy(
                 isMasterEnabled = true,
                 engineMode = EngineMode.AUTO,
-                sessionMode = SessionMode.HYBRID,
+                sessionMode = SessionMode.GLOBAL_MIX,
                 autoSwitchByOutput = true,
                 chipsetOptimizationEnabled = true,
                 profilesByOutput = AppSettings.defaultProfilesMap(detectedDevice.matchedProfile.id)
@@ -308,7 +308,7 @@ class EqRepository private constructor(context: Context) {
             AppSettings(
                 isMasterEnabled = obj.optBoolean("isMasterEnabled", true),
                 engineMode = parseEnum(obj.optString("engineMode"), EngineMode.AUTO),
-                sessionMode = parseEnum(obj.optString("sessionMode"), SessionMode.HYBRID),
+                sessionMode = parseEnum(obj.optString("sessionMode"), SessionMode.GLOBAL_MIX),
                 autoSwitchByOutput = obj.optBoolean("autoSwitchByOutput", true),
                 autoStartOnBoot = obj.optBoolean("autoStartOnBoot", false),
                 chipsetOptimizationEnabled = obj.optBoolean("chipsetOptimizationEnabled", true),

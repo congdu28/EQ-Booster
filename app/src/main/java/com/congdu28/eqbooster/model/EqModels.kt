@@ -191,7 +191,7 @@ data class EqProfileSettings(
 data class AppSettings(
     val isMasterEnabled: Boolean = true,
     val engineMode: EngineMode = EngineMode.AUTO,
-    val sessionMode: SessionMode = SessionMode.HYBRID,
+    val sessionMode: SessionMode = SessionMode.GLOBAL_MIX,
     val autoSwitchByOutput: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val chipsetOptimizationEnabled: Boolean = true,

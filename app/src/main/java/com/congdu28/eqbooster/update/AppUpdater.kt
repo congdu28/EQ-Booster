@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -64,10 +65,11 @@ sealed interface UpdateState {
 
 object AppUpdater {
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/congdu28/EQ-Booster/releases/latest"
+    private const val RELEASES_LIST_API = "https://api.github.com/repos/congdu28/EQ-Booster/releases?per_page=3"
     private const val UPDATE_CHANNEL_ID = "eq_booster_updates"
     private const val UPDATE_NOTIFICATION_ID = 2027
     private const val MIN_VALID_APK_BYTES = 100 * 1024L
-    private const val RELEASE_CACHE_TTL_NS = 10L * 60L * 1_000_000_000L
+    private const val RELEASE_CACHE_TTL_NS = 60L * 1_000_000_000L
 
     @Volatile
     private var cachedReleaseInfo: UpdateReleaseInfo? = null
@@ -132,6 +134,21 @@ object AppUpdater {
         }.getOrNull()
     }
 
+    fun parseReleasesListJson(jsonArrayText: String, currentVersion: String): UpdateReleaseInfo? {
+        return runCatching {
+            val array = JSONArray(jsonArrayText)
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                if (item.optBoolean("draft", false) || item.optBoolean("prerelease", false)) {
+                    continue
+                }
+                val parsed = parseLatestReleaseJson(item.toString(), currentVersion)
+                if (parsed != null) return@runCatching parsed
+            }
+            null
+        }.getOrNull()
+    }
+
     fun sanitizeApkFileName(rawName: String, tagName: String): String {
         val base = File(rawName).name.trim()
         val safe = base.replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -153,36 +170,59 @@ object AppUpdater {
         if (!forceRefresh &&
             cachedCheckedVersion == currentVersion &&
             cachedAtNanos > 0L &&
-            (nowNs - cachedAtNanos) in 0L until RELEASE_CACHE_TTL_NS
+            (nowNs - cachedAtNanos) in 0L until RELEASE_CACHE_TTL_NS &&
+            cachedReleaseInfo != null
         ) {
             return@withContext Result.success(cachedReleaseInfo)
         }
 
         runCatching {
-            val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "EQBooster-Android/$currentVersion")
+            val latestResult = fetchApiJson(LATEST_RELEASE_API, currentVersion)
+            val parsedFromLatest = if (latestResult != null) {
+                parseLatestReleaseJson(latestResult, currentVersion)
+            } else {
+                null
             }
-            try {
-                val code = conn.responseCode
-                if (code == 403 || code == 429) {
-                    throw IllegalStateException("GitHub tạm giới hạn lượt kiểm tra, hãy thử lại sau ít phút")
-                }
-                if (code !in 200..299) {
-                    throw IllegalStateException("GitHub API HTTP $code")
-                }
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                parseLatestReleaseJson(body, currentVersion).also { parsed ->
-                    cachedReleaseInfo = parsed
-                    cachedCheckedVersion = currentVersion
-                    cachedAtNanos = System.nanoTime()
-                }
-            } finally {
-                conn.disconnect()
+
+            val finalParsed = parsedFromLatest ?: run {
+                val listJson = fetchApiJson(RELEASES_LIST_API, currentVersion)
+                    ?: throw IllegalStateException("Không lấy được danh sách phát hành từ GitHub")
+                parseReleasesListJson(listJson, currentVersion)
             }
+
+            if (finalParsed != null) {
+                cachedReleaseInfo = finalParsed
+                cachedCheckedVersion = currentVersion
+                cachedAtNanos = System.nanoTime()
+            }
+            finalParsed
+        }
+    }
+
+    private fun fetchApiJson(apiUrl: String, currentVersion: String): String? {
+        val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            useCaches = false
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("User-Agent", "EQBooster-Android/$currentVersion")
+        }
+        return try {
+            val code = conn.responseCode
+            if (code == 403 || code == 429) {
+                throw IllegalStateException("GitHub tạm giới hạn lượt kiểm tra, hãy thử lại sau ít phút")
+            }
+            if (code == 404) {
+                return null
+            }
+            if (code !in 200..299) {
+                throw IllegalStateException("GitHub API HTTP $code")
+            }
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
         }
     }
 

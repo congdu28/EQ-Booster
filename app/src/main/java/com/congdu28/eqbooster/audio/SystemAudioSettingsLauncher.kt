@@ -8,7 +8,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 
@@ -129,6 +131,132 @@ object SystemAudioSettingsLauncher {
             launched = false,
             openedDirectPanel = false,
             guidanceMessage = "Không thể mở tự động. $pathHint"
+        )
+    }
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        return runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+        }.getOrDefault(false)
+    }
+
+    fun oemAutoStartPathHint(manufacturer: String, brand: String): String {
+        val raw = "$manufacturer $brand".lowercase()
+        return when {
+            raw.contains("xiaomi") || raw.contains("redmi") || raw.contains("poco") ->
+                "Vào Cài đặt ứng dụng EQ Booster → bật Tự khởi chạy (Autostart)."
+            raw.contains("oppo") || raw.contains("realme") || raw.contains("oneplus") ->
+                "Vào Quản lý ứng dụng EQ Booster → Sử dụng pin → bật Cho phép tự khởi chạy."
+            raw.contains("vivo") || raw.contains("iqoo") ->
+                "Vào iManager / Quyền ứng dụng → bật Tự khởi chạy cho EQ Booster."
+            raw.contains("honor") || raw.contains("huawei") ->
+                "Vào Cài đặt → Ứng dụng → Khởi chạy ứng dụng → chuyển EQ Booster sang Quản lý thủ công."
+            raw.contains("samsung") ->
+                "Vào Pin & Chăm sóc thiết bị → Đưa EQ Booster ra khỏi danh sách Ứng dụng ngủ sâu."
+            else ->
+                "Vào Thông tin ứng dụng EQ Booster → bật Tự khởi chạy / Cho phép chạy nền."
+        }
+    }
+
+    fun openAutoStartSettings(context: Context): AudioSettingsLaunchResult {
+        val pm = context.packageManager
+        val activity = findActivity(context)
+        val ownPkg = context.packageName
+        val hint = oemAutoStartPathHint(Build.MANUFACTURER.orEmpty(), Build.BRAND.orEmpty())
+
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity")
+        )
+
+        for (component in candidates) {
+            val intent = Intent().setComponent(component)
+            if (isExportedAndLaunchable(pm, intent, ownPkg)) {
+                if (launchSafe(context, activity, intent, forResult = false)) {
+                    return AudioSettingsLaunchResult(
+                        launched = true,
+                        openedDirectPanel = true,
+                        guidanceMessage = "Hãy bật Tự khởi chạy cho EQ Booster."
+                    )
+                }
+            }
+        }
+
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", ownPkg, null)
+        }
+        if (launchSafe(context, activity, appDetails, forResult = false)) {
+            Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
+            return AudioSettingsLaunchResult(
+                launched = true,
+                openedDirectPanel = false,
+                guidanceMessage = hint
+            )
+        }
+
+        return AudioSettingsLaunchResult(
+            launched = false,
+            openedDirectPanel = false,
+            guidanceMessage = hint
+        )
+    }
+
+    fun openBatteryOptimizationSettings(context: Context): AudioSettingsLaunchResult {
+        if (isIgnoringBatteryOptimizations(context)) {
+            return AudioSettingsLaunchResult(
+                launched = true,
+                openedDirectPanel = true,
+                guidanceMessage = "EQ Booster đã được đặt Không hạn chế pin."
+            )
+        }
+
+        val activity = findActivity(context)
+        val ownPkg = context.packageName
+        val hint = "Chọn Pin → Không hạn chế để EQ không bị hệ thống tắt ngầm."
+
+        val directRequest = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.fromParts("package", ownPkg, null)
+        }
+        if (launchSafe(context, activity, directRequest, forResult = false)) {
+            return AudioSettingsLaunchResult(
+                launched = true,
+                openedDirectPanel = true,
+                guidanceMessage = "Chọn Cho phép để EQ Booster chạy ổn định khi tắt màn hình."
+            )
+        }
+
+        val batteryListIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        if (launchSafe(context, activity, batteryListIntent, forResult = false)) {
+            Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
+            return AudioSettingsLaunchResult(
+                launched = true,
+                openedDirectPanel = false,
+                guidanceMessage = hint
+            )
+        }
+
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", ownPkg, null)
+        }
+        if (launchSafe(context, activity, appDetails, forResult = false)) {
+            Toast.makeText(context, hint, Toast.LENGTH_LONG).show()
+            return AudioSettingsLaunchResult(
+                launched = true,
+                openedDirectPanel = false,
+                guidanceMessage = hint
+            )
+        }
+
+        return AudioSettingsLaunchResult(
+            launched = false,
+            openedDirectPanel = false,
+            guidanceMessage = hint
         )
     }
 

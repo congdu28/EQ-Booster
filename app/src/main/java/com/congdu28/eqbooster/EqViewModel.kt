@@ -55,42 +55,67 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
     private var hasAutoPromptedVersion: String? = null
+    private var isCheckInFlight = false
 
     init {
         refreshHardwareInfo(forceRefresh = false)
+    }
+
+    fun checkForUpdatesOnAppOpen() {
+        val current = _updateState.value
+        if (current is UpdateState.Downloading || current is UpdateState.ReadyToInstall) {
+            return
+        }
+        if (current is UpdateState.Available && hasAutoPromptedVersion != current.info.versionName) {
+            hasAutoPromptedVersion = current.info.versionName
+            _showUpdateDialog.value = true
+            return
+        }
         checkForUpdates(silent = true)
     }
 
     fun checkForUpdates(silent: Boolean = false) {
-        if (_updateState.value is UpdateState.Downloading || _updateState.value is UpdateState.Checking) {
+        if (_updateState.value is UpdateState.Downloading || isCheckInFlight) {
             if (!silent) _showUpdateDialog.value = true
             return
         }
+        isCheckInFlight = true
         viewModelScope.launch {
-            if (!silent) {
-                _updateState.value = UpdateState.Checking
-                _showUpdateDialog.value = true
-            }
-            val result = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME, forceRefresh = !silent)
-            result.onSuccess { info ->
-                if (info != null && info.isUpdateAvailable) {
-                    _updateState.value = UpdateState.Available(info)
-                    if (silent) {
-                        AppUpdater.postUpdateNotification(appContext, info)
-                        if (hasAutoPromptedVersion != info.versionName) {
-                            hasAutoPromptedVersion = info.versionName
-                            _showUpdateDialog.value = true
-                        }
-                    }
-                } else if (!silent) {
-                    _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
-                }
-            }.onFailure { err ->
+            try {
                 if (!silent) {
-                    _updateState.value = UpdateState.Error(
-                        "Không thể kiểm tra bản mới: ${err.message ?: "Kiểm tra lại kết nối mạng"}"
-                    )
+                    _updateState.value = UpdateState.Checking
+                    _showUpdateDialog.value = true
                 }
+                val result = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME, forceRefresh = !silent)
+                result.onSuccess { info ->
+                    if (info != null && info.isUpdateAvailable) {
+                        val ready = _updateState.value as? UpdateState.ReadyToInstall
+                        if (ready == null || ready.info.versionName != info.versionName) {
+                            _updateState.value = UpdateState.Available(info)
+                        }
+                        if (silent) {
+                            AppUpdater.postUpdateNotification(appContext, info)
+                            if (hasAutoPromptedVersion != info.versionName) {
+                                hasAutoPromptedVersion = info.versionName
+                                _showUpdateDialog.value = true
+                            }
+                        }
+                    } else if (info != null) {
+                        if (!silent || _updateState.value is UpdateState.Idle) {
+                            _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
+                        }
+                    } else if (!silent) {
+                        _updateState.value = UpdateState.UpToDate(BuildConfig.VERSION_NAME)
+                    }
+                }.onFailure { err ->
+                    if (!silent) {
+                        _updateState.value = UpdateState.Error(
+                            "Không thể kiểm tra bản mới: ${err.message ?: "Kiểm tra lại kết nối mạng"}"
+                        )
+                    }
+                }
+            } finally {
+                isCheckInFlight = false
             }
         }
     }

@@ -71,6 +71,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.checkForUpdatesOnAppOpen()
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.recheckInstallPermission()
