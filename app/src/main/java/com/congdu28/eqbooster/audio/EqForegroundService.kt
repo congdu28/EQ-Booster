@@ -10,9 +10,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.audiofx.AudioEffect
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.congdu28.eqbooster.MainActivity
@@ -25,6 +29,7 @@ import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -44,8 +49,24 @@ class EqForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + dspDispatcher)
 
     private lateinit var repository: EqRepository
-    private val sessionManager = AudioSessionManager()
+    private val sessionManager = AudioSessionManager { sessionId ->
+        onDspControlLost(sessionId)
+    }
     private lateinit var outputMonitor: OutputRouteMonitor
+    private lateinit var audioManager: AudioManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var playbackCallbackRegistered = false
+    private var idleSuspendJob: Job? = null
+    private var healJob: Job? = null
+
+    @Volatile
+    private var needsHealOnPlayback = false
+
+    @Volatile
+    private var lastHealAtMs = 0L
+
+    @Volatile
+    private var lastPlaybackActive = true
 
     @Volatile
     private var currentRouteSnapshot = OutputRouteSnapshot(OutputRoute.SPEAKER, "Loa điện thoại")
@@ -78,9 +99,17 @@ class EqForegroundService : Service() {
         }
     }
 
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            val activeNow = !configs.isNullOrEmpty() || runCatching { audioManager.isMusicActive }.getOrDefault(false)
+            handlePlaybackStateChange(activeNow)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         repository = EqRepository.getInstance(this)
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         createNotificationChannel()
         promoteToForeground()
 
@@ -88,14 +117,34 @@ class EqForegroundService : Service() {
             serviceScope.launch {
                 currentRouteSnapshot = routeSnap
                 refreshHardwareSnapshot(routeSnap.route)
-                if (repository.settings.value.activeOutputRoute != routeSnap.route) {
-                    repository.setActiveOutputRoute(routeSnap.route)
+                val cur = repository.settings.value
+                if (cur.activeOutputRoute != routeSnap.route ||
+                    cur.activeDeviceKey != routeSnap.deviceKey ||
+                    cur.activeDeviceDisplayName != routeSnap.deviceName
+                ) {
+                    repository.setActiveOutputRoute(
+                        route = routeSnap.route,
+                        deviceKey = routeSnap.deviceKey,
+                        deviceDisplayName = routeSnap.deviceName
+                    )
                 } else {
                     applyRepositorySettings()
                 }
             }
         }
         outputMonitor.start()
+
+        runCatching {
+            audioManager.registerAudioPlaybackCallback(playbackCallback, mainHandler)
+            playbackCallbackRegistered = true
+        }
+        val initiallyActive = runCatching {
+            audioManager.isMusicActive || audioManager.activePlaybackConfigurations.isNotEmpty()
+        }.getOrDefault(true)
+        lastPlaybackActive = initiallyActive
+        if (!initiallyActive) {
+            scheduleIdleSuspendIfEligible()
+        }
 
         val filter = IntentFilter().apply {
             addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
@@ -125,6 +174,9 @@ class EqForegroundService : Service() {
                 val next = !repository.settings.value.isMasterEnabled
                 repository.setMasterEnabled(next)
                 if (!next) {
+                    idleSuspendJob?.cancel()
+                    healJob?.cancel()
+                    needsHealOnPlayback = false
                     serviceScope.launch {
                         sessionManager.releaseAll()
                         publishRuntimeState(
@@ -176,6 +228,13 @@ class EqForegroundService : Service() {
             runCatching { unregisterReceiver(audioSessionReceiver) }
             receiverRegistered = false
         }
+        if (playbackCallbackRegistered) {
+            runCatching { audioManager.unregisterAudioPlaybackCallback(playbackCallback) }
+            playbackCallbackRegistered = false
+        }
+        mainHandler.removeCallbacksAndMessages(null)
+        idleSuspendJob?.cancel()
+        healJob?.cancel()
         if (::outputMonitor.isInitialized) {
             outputMonitor.stop()
         }
@@ -193,6 +252,83 @@ class EqForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun handlePlaybackStateChange(activeNow: Boolean) {
+        val wasActive = lastPlaybackActive
+        lastPlaybackActive = activeNow
+
+        if (activeNow) {
+            idleSuspendJob?.cancel()
+            serviceScope.launch {
+                if (!repository.settings.value.isMasterEnabled) return@launch
+                if (_runtimeState.value.isIdleSuspended) {
+                    val woke = sessionManager.setIdleSuspended(false)
+                    publishRuntimeState(woke)
+                    val brandTuning = AudioBrandTuningsCatalog.findById(
+                        repository.settings.value.currentProfile().audioBrandTuningId
+                    )
+                    val devModel = DeviceProfileCatalog.findById(
+                        repository.deviceProfiles,
+                        repository.settings.value.currentProfile().deviceProfileId
+                    ).modelName
+                    updateNotification(true, brandTuning.brandName, devModel)
+                } else if (needsHealOnPlayback || !wasActive) {
+                    val now = System.currentTimeMillis()
+                    val modeNormal = runCatching { audioManager.mode == AudioManager.MODE_NORMAL }.getOrDefault(true)
+                    if (modeNormal && (now - lastHealAtMs >= HEAL_COOLDOWN_MS || needsHealOnPlayback)) {
+                        val healed = sessionManager.healIfControlLost()
+                        if (healed != null) {
+                            lastHealAtMs = now
+                            publishRuntimeState(healed)
+                        }
+                        needsHealOnPlayback = false
+                    }
+                }
+            }
+        } else {
+            scheduleIdleSuspendIfEligible()
+        }
+    }
+
+    private fun scheduleIdleSuspendIfEligible() {
+        idleSuspendJob?.cancel()
+        val settings = repository.settings.value
+        if (!settings.smartIdleEnabled || !settings.isMasterEnabled) return
+
+        idleSuspendJob = serviceScope.launch {
+            delay(IDLE_SUSPEND_DELAY_MS)
+            val latest = repository.settings.value
+            if (!latest.smartIdleEnabled || !latest.isMasterEnabled) return@launch
+            val stillSilent = runCatching {
+                !audioManager.isMusicActive && audioManager.activePlaybackConfigurations.isEmpty()
+            }.getOrDefault(false)
+            if (stillSilent && !_runtimeState.value.isIdleSuspended) {
+                val idleSnapshot = sessionManager.setIdleSuspended(true)
+                publishRuntimeState(idleSnapshot)
+            }
+        }
+    }
+
+    private fun onDspControlLost(@Suppress("UNUSED_PARAMETER") sessionId: Int) {
+        needsHealOnPlayback = true
+        healJob?.cancel()
+        healJob = serviceScope.launch {
+            delay(SELF_HEAL_DEBOUNCE_MS)
+            val settings = repository.settings.value
+            if (!settings.isMasterEnabled || _runtimeState.value.isIdleSuspended) return@launch
+            val modeNormal = runCatching { audioManager.mode == AudioManager.MODE_NORMAL }.getOrDefault(true)
+            if (!modeNormal) return@launch
+            val now = System.currentTimeMillis()
+            if (now - lastHealAtMs < HEAL_COOLDOWN_MS) return@launch
+
+            val healed = sessionManager.healIfControlLost()
+            if (healed != null) {
+                lastHealAtMs = now
+                needsHealOnPlayback = false
+                publishRuntimeState(healed)
+            }
+        }
+    }
 
     private fun refreshHardwareSnapshot(route: OutputRoute) {
         val inspected = runCatching { HardwareAudioInspector.inspect(this, route) }.getOrNull()
@@ -255,6 +391,8 @@ class EqForegroundService : Service() {
             outputFormatLabel = formatLabel,
             appliedBandsDb = snapshot.appliedBandsDb,
             effectivePreAmpDb = snapshot.effectivePreAmpDb,
+            isIdleSuspended = snapshot.isIdleSuspended,
+            selfHealCount = snapshot.selfHealCount,
             statusMessage = snapshot.statusMessage,
             lastError = snapshot.lastError
         )
@@ -363,6 +501,9 @@ class EqForegroundService : Service() {
     companion object {
         private const val CHANNEL_ID = "eq_booster_service"
         private const val NOTIFICATION_ID = 2026
+        private const val IDLE_SUSPEND_DELAY_MS = 90_000L
+        private const val SELF_HEAL_DEBOUNCE_MS = 1_500L
+        private const val HEAL_COOLDOWN_MS = 5_000L
 
         const val ACTION_START_OR_UPDATE = "com.congdu28.eqbooster.ACTION_START_OR_UPDATE"
         const val ACTION_TOGGLE_MASTER = "com.congdu28.eqbooster.ACTION_TOGGLE_MASTER"

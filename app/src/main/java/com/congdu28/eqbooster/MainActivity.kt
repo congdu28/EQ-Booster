@@ -166,6 +166,7 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     onLoudnessChange = viewModel::setLoudnessBoostMb,
                     onVirtualizerChange = viewModel::setVirtualizerStrength,
                     onLimiterToggle = viewModel::setLimiterEnabled,
+                    onMbcToggle = viewModel::setMbcEnabled,
                     onOpenDeviceTab = { selectedTab = 1 },
                     onDismissConflictTip = { viewModel.setEqConflictTipDismissed(true) },
                     onResetAllDefaults = viewModel::resetAllToDefaults
@@ -210,6 +211,8 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                     onEngineModeChange = viewModel::setEngineMode,
                     onAutoSwitchChange = viewModel::setAutoSwitchByOutput,
                     onAutoBootChange = viewModel::setAutoStartOnBoot,
+                    onSmartIdleChange = viewModel::setSmartIdleEnabled,
+                    onRemoveSavedDeviceProfile = viewModel::removeSavedDeviceProfile,
                     onChipsetOptChange = viewModel::setChipsetOptimizationEnabled,
                     onRefreshHardware = { viewModel.refreshHardwareInfo(forceRefresh = true) },
                     onResetConflictTip = { viewModel.setEqConflictTipDismissed(false) }

@@ -53,6 +53,7 @@ import com.congdu28.eqbooster.audio.EqQuickSettingsTileService
 import com.congdu28.eqbooster.audio.SystemAudioSettingsLauncher
 import com.congdu28.eqbooster.data.DetectedDeviceInfo
 import com.congdu28.eqbooster.model.AppSettings
+import com.congdu28.eqbooster.model.AudioBrandTuningsCatalog
 import com.congdu28.eqbooster.model.EngineMode
 import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.ServiceRuntimeState
@@ -94,6 +95,8 @@ fun SettingsScreen(
     onEngineModeChange: (EngineMode) -> Unit,
     onAutoSwitchChange: (Boolean) -> Unit,
     onAutoBootChange: (Boolean) -> Unit,
+    onSmartIdleChange: (Boolean) -> Unit,
+    onRemoveSavedDeviceProfile: (String) -> Unit,
     onChipsetOptChange: (Boolean) -> Unit,
     onRefreshHardware: () -> Unit,
     onResetConflictTip: () -> Unit
@@ -627,10 +630,14 @@ fun SettingsScreen(
 
         item {
             IosGroupedCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
-                val activeCount = listOf(settings.autoSwitchByOutput, settings.autoStartOnBoot).count { it }
+                val activeCount = listOf(
+                    settings.autoSwitchByOutput,
+                    settings.autoStartOnBoot,
+                    settings.smartIdleEnabled
+                ).count { it }
                 IosExpandableRow(
                     title = "Tự động & Chạy ngầm",
-                    summary = "$activeCount/2 bật",
+                    summary = "$activeCount/3 bật",
                     leading = { SettingsCategoryIcon("automation") },
                     expanded = expandedKey == "automation",
                     onToggle = { toggleSection("automation") }
@@ -643,7 +650,7 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text("Tự đổi cấu hình theo đầu ra", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                                Text("Lưu riêng cấu hình cho Loa ngoài, Tai nghe dây và Bluetooth.", fontSize = 12.sp, color = c.textSecondary)
+                                Text("Lưu riêng cấu hình cho Loa ngoài, Tai nghe dây và từng thiết bị Bluetooth / USB.", fontSize = 12.sp, color = c.textSecondary)
                             }
                             IosToggleSwitch(
                                 checked = settings.autoSwitchByOutput,
@@ -666,6 +673,84 @@ fun SettingsScreen(
                                 checked = settings.autoStartOnBoot,
                                 onCheckedChange = onAutoBootChange
                             )
+                        }
+
+                        IosHairlineDivider()
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Ngủ tiết kiệm pin khi không phát nhạc", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
+                                Text("Tự hạ tải DSP sau 90 giây im lặng, bật lại tức thì khi mở nhạc.", fontSize = 12.sp, color = c.textSecondary)
+                            }
+                            IosToggleSwitch(
+                                checked = settings.smartIdleEnabled,
+                                onCheckedChange = onSmartIdleChange
+                            )
+                        }
+
+                        if (settings.profilesByDeviceKey.isNotEmpty()) {
+                            IosHairlineDivider()
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Thiết bị Bluetooth / USB đã nhớ (${settings.profilesByDeviceKey.size})",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.textPrimary,
+                                    style = tabular
+                                )
+                                settings.profilesByDeviceKey.entries.forEach { (key, devProfile) ->
+                                    val devLabel = settings.deviceKeyLabels[key]?.ifBlank { key } ?: key
+                                    val brandLabel = AudioBrandTuningsCatalog.findById(devProfile.audioBrandTuningId).brandName
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(c.surfaceElevated)
+                                            .border(0.5.dp, c.separator, RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = devLabel,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = c.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "Hãng $brandLabel • Pre-Amp ${String.format(Locale.US, "%+.1f", devProfile.preAmpDb)} dB",
+                                                fontSize = 11.sp,
+                                                color = c.textSecondary,
+                                                style = tabular,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(c.red.copy(alpha = 0.14f))
+                                                .iosPressable(hapticOnClick = true) { onRemoveSavedDeviceProfile(key) }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "Xóa",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = c.red
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         IosHairlineDivider()
@@ -730,6 +815,12 @@ fun SettingsScreen(
                         Text("Engine đang chạy: ${runtimeState.activeEngineLabel}", fontSize = 12.sp, color = c.textSecondary)
                         Text(
                             text = "Luồng âm thanh: Global=${if (runtimeState.globalSessionAttached) "Có" else "Không"} • App sessions=${runtimeState.attachedSessionsCount}",
+                            fontSize = 12.sp,
+                            color = c.textSecondary,
+                            style = tabular
+                        )
+                        Text(
+                            text = "Tự phục hồi DSP: ${runtimeState.selfHealCount} lần • Nghỉ pin: ${if (runtimeState.isIdleSuspended) "Đang nghỉ" else "Đang chạy"}",
                             fontSize = 12.sp,
                             color = c.textSecondary,
                             style = tabular

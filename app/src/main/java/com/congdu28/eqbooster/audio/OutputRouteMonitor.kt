@@ -10,7 +10,8 @@ import com.congdu28.eqbooster.model.OutputRoute
 
 data class OutputRouteSnapshot(
     val route: OutputRoute,
-    val deviceName: String
+    val deviceName: String,
+    val deviceKey: String? = null
 )
 
 class OutputRouteMonitor(
@@ -79,9 +80,13 @@ class OutputRouteMonitor(
                 it.type == AudioDeviceInfo.TYPE_HEARING_AID
         }
         if (bluetoothDevice != null) {
-            val name = bluetoothDevice.productName?.toString()?.trim().orEmpty()
-                .ifEmpty { "Thiết bị Bluetooth" }
-            return OutputRouteSnapshot(OutputRoute.BLUETOOTH, name)
+            val rawName = bluetoothDevice.productName?.toString()?.trim().orEmpty()
+            val displayName = rawName.ifEmpty { "Thiết bị Bluetooth" }
+            return OutputRouteSnapshot(
+                route = OutputRoute.BLUETOOTH,
+                deviceName = displayName,
+                deviceKey = buildExternalDeviceKey(OutputRoute.BLUETOOTH, rawName)
+            )
         }
 
         val usbDevice = outputs.firstOrNull {
@@ -90,9 +95,13 @@ class OutputRouteMonitor(
                 it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
         }
         if (usbDevice != null) {
-            val name = usbDevice.productName?.toString()?.trim().orEmpty()
-                .ifEmpty { "USB DAC / Tai nghe Type-C" }
-            return OutputRouteSnapshot(OutputRoute.USB_AUDIO, name)
+            val rawName = usbDevice.productName?.toString()?.trim().orEmpty()
+            val displayName = rawName.ifEmpty { "USB DAC / Tai nghe Type-C" }
+            return OutputRouteSnapshot(
+                route = OutputRoute.USB_AUDIO,
+                deviceName = displayName,
+                deviceKey = buildExternalDeviceKey(OutputRoute.USB_AUDIO, rawName)
+            )
         }
 
         val wiredDevice = outputs.firstOrNull {
@@ -101,13 +110,47 @@ class OutputRouteMonitor(
                 it.type == AudioDeviceInfo.TYPE_LINE_ANALOG
         }
         if (wiredDevice != null) {
-            return OutputRouteSnapshot(OutputRoute.WIRED_HEADSET, "Tai nghe dây 3.5mm")
+            return OutputRouteSnapshot(OutputRoute.WIRED_HEADSET, "Tai nghe dây 3.5mm", deviceKey = null)
         }
 
-        return OutputRouteSnapshot(OutputRoute.SPEAKER, "Loa điện thoại")
+        return OutputRouteSnapshot(OutputRoute.SPEAKER, "Loa điện thoại", deviceKey = null)
     }
 
     companion object {
         private const val ROUTE_DEBOUNCE_MS = 180L
+        private val GENERIC_DEVICE_NAMES = setOf(
+            "thiết bị bluetooth",
+            "usb dac / tai nghe type-c",
+            "usb audio",
+            "bluetooth",
+            "usb headset"
+        )
+
+        fun buildExternalDeviceKey(route: OutputRoute, rawProductName: String?): String? {
+            val prefix = when (route) {
+                OutputRoute.BLUETOOTH -> "bt"
+                OutputRoute.USB_AUDIO -> "usb"
+                OutputRoute.SPEAKER, OutputRoute.WIRED_HEADSET -> return null
+            }
+            val cleaned = rawProductName?.trim().orEmpty()
+            if (cleaned.isEmpty()) return null
+            if (cleaned.lowercase() in GENERIC_DEVICE_NAMES) return null
+
+            val slugBuilder = StringBuilder(cleaned.length)
+            var lastWasUnderscore = false
+            for (ch in cleaned.lowercase()) {
+                if (ch.isLetterOrDigit()) {
+                    slugBuilder.append(ch)
+                    lastWasUnderscore = false
+                } else if (!lastWasUnderscore && slugBuilder.isNotEmpty()) {
+                    slugBuilder.append('_')
+                    lastWasUnderscore = true
+                }
+                if (slugBuilder.length >= 48) break
+            }
+            val slug = slugBuilder.toString().trim('_')
+            if (slug.isEmpty()) return null
+            return "$prefix:$slug"
+        }
     }
 }

@@ -26,11 +26,13 @@ interface SessionAudioEngine {
         limiterEnabled: Boolean,
         limiterThresholdDb: Float,
         channelBalance: Float,
+        mbcEnabled: Boolean,
         isSpeakerRoute: Boolean,
         enabled: Boolean
     )
 
     fun setEnabled(enabled: Boolean)
+    fun hasControl(): Boolean
     fun release()
 }
 
@@ -38,7 +40,8 @@ object AudioEngineFactory {
     fun create(
         sessionId: Int,
         mode: EngineMode,
-        dspProfile: ChipsetDspProfile? = null
+        dspProfile: ChipsetDspProfile? = null,
+        onControlLost: ((Int) -> Unit)? = null
     ): SessionAudioEngine {
         val preferDynamics = when (mode) {
             EngineMode.AUTO, EngineMode.DYNAMICS_PROCESSING -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
@@ -47,20 +50,22 @@ object AudioEngineFactory {
 
         if (preferDynamics && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching {
-                return DynamicsProcessingEngine(sessionId, dspProfile)
+                return DynamicsProcessingEngine(sessionId, dspProfile, onControlLost)
             }
         }
-        return LegacyAudioEffectEngine(sessionId)
+        return LegacyAudioEffectEngine(sessionId, onControlLost)
     }
 }
 
 @RequiresApi(Build.VERSION_CODES.P)
 class DynamicsProcessingEngine(
     private val sessionId: Int,
-    private val dspProfile: ChipsetDspProfile? = null
+    private val dspProfile: ChipsetDspProfile? = null,
+    private val onControlLost: ((Int) -> Unit)? = null
 ) : SessionAudioEngine {
     private val processor: DynamicsProcessing
     private val channelCount: Int
+    private val mbcSupported: Boolean
     private var virtualizer: Virtualizer? = null
     private var virtualizerUnsupported = false
     private var lastVirtualizerStrength = 0
@@ -86,9 +91,17 @@ class DynamicsProcessingEngine(
     }
 
     init {
-        val (created, channels) = createProcessor(sessionId)
+        val (created, channels, hasMbc) = createProcessor(sessionId)
         processor = created
         channelCount = channels
+        mbcSupported = hasMbc
+        runCatching {
+            processor.setControlStatusListener { _, controlGranted ->
+                if (!controlGranted) {
+                    onControlLost?.invoke(sessionId)
+                }
+            }
+        }
     }
 
     override fun apply(
@@ -100,6 +113,7 @@ class DynamicsProcessingEngine(
         limiterEnabled: Boolean,
         limiterThresholdDb: Float,
         channelBalance: Float,
+        mbcEnabled: Boolean,
         isSpeakerRoute: Boolean,
         enabled: Boolean
     ) {
@@ -124,28 +138,53 @@ class DynamicsProcessingEngine(
         }
         runCatching { processor.setPreEqAllChannelsTo(preEqStage) }
 
-        val hiRes = dspProfile?.hiResMode == true
-        val mbcActive = loudnessMb > 50 || bassStrength > 350
-        val mbcRatio = when {
-            !mbcActive -> 1.0f
-            hiRes -> 1.3f + (loudnessMb / 1000f) * 0.45f
-            else -> 1.55f + (loudnessMb / 1000f) * 0.75f
-        }
-        val mbcThreshold = if (mbcActive) -20f - (loudnessMb / 1000f) * 6f else 0f
-        val mbcPostGain = if (mbcActive) {
-            (loudnessMb / 1000f) * (if (hiRes) 1.2f else 1.8f)
-        } else 0f
+        if (mbcSupported) {
+            val intensity = (loudnessMb / 1000f).coerceIn(0f, 1f)
+            val hiRes = dspProfile?.hiResMode == true
 
-        mbcStage.isEnabled = mbcActive
-        for (i in 0 until 3) {
-            val mbcBand = mbcStage.getBand(i)
-            mbcBand.isEnabled = mbcActive
-            mbcBand.ratio = mbcRatio
-            mbcBand.threshold = mbcThreshold
-            mbcBand.postGain = mbcPostGain
-            mbcStage.setBand(i, mbcBand)
+            mbcStage.isEnabled = mbcEnabled
+            for (i in 0 until 3) {
+                val mbcBand = mbcStage.getBand(i)
+                mbcBand.isEnabled = mbcEnabled
+                if (mbcEnabled) {
+                    when (i) {
+                        0 -> {
+                            mbcBand.attackTime = 15f
+                            mbcBand.releaseTime = 120f
+                            mbcBand.kneeWidth = 6f
+                            mbcBand.ratio = if (hiRes) 1.45f + intensity * 0.35f else 1.75f + intensity * 0.55f
+                            mbcBand.threshold = -16f - intensity * 5f
+                            mbcBand.postGain = if (isSpeakerRoute && limiterEnabled) {
+                                0.3f + intensity * 0.6f
+                            } else {
+                                0.5f + intensity * 1.1f
+                            }
+                        }
+                        1 -> {
+                            mbcBand.attackTime = 8f
+                            mbcBand.releaseTime = 85f
+                            mbcBand.kneeWidth = 6f
+                            mbcBand.ratio = if (hiRes) 1.35f + intensity * 0.30f else 1.60f + intensity * 0.50f
+                            mbcBand.threshold = -18f - intensity * 5f
+                            mbcBand.postGain = 0.5f + intensity * 1.3f
+                        }
+                        else -> {
+                            mbcBand.attackTime = 5f
+                            mbcBand.releaseTime = 70f
+                            mbcBand.kneeWidth = 6f
+                            mbcBand.ratio = if (hiRes) 1.45f + intensity * 0.35f else 1.85f + intensity * 0.55f
+                            mbcBand.threshold = -17f - intensity * 4f
+                            mbcBand.postGain = 0.3f + intensity * 1.0f
+                        }
+                    }
+                } else {
+                    mbcBand.ratio = 1.0f
+                    mbcBand.postGain = 0f
+                }
+                mbcStage.setBand(i, mbcBand)
+            }
+            runCatching { processor.setMbcAllChannelsTo(mbcStage) }
         }
-        runCatching { processor.setMbcAllChannelsTo(mbcStage) }
 
         // Brickwall anti-clipping limiter
         limiterStage.isEnabled = limiterEnabled
@@ -166,7 +205,12 @@ class DynamicsProcessingEngine(
         runCatching { virtualizer?.enabled = enabled && lastVirtualizerStrength > 0 }
     }
 
+    override fun hasControl(): Boolean {
+        return runCatching { processor.hasControl() }.getOrDefault(false)
+    }
+
     override fun release() {
+        runCatching { processor.setControlStatusListener(null) }
         runCatching { processor.enabled = false }
         runCatching { processor.release() }
         releaseVirtualizer()
@@ -203,17 +247,26 @@ class DynamicsProcessingEngine(
         virtualizer = null
     }
 
-    private fun createProcessor(sessionId: Int): Pair<DynamicsProcessing, Int> {
-        return try {
-            val cfg2 = buildConfig(channelCount = 2)
-            DynamicsProcessing(0, sessionId, cfg2) to 2
-        } catch (_: Throwable) {
-            val cfg1 = buildConfig(channelCount = 1)
-            DynamicsProcessing(0, sessionId, cfg1) to 1
+    private fun createProcessor(sessionId: Int): Triple<DynamicsProcessing, Int, Boolean> {
+        val attempts = listOf(
+            2 to true,
+            2 to false,
+            1 to true,
+            1 to false
+        )
+        var lastError: Throwable? = null
+        for ((ch, useMbc) in attempts) {
+            try {
+                val cfg = buildConfig(channelCount = ch, useMbc = useMbc)
+                return Triple(DynamicsProcessing(0, sessionId, cfg), ch, useMbc)
+            } catch (t: Throwable) {
+                lastError = t
+            }
         }
+        throw (lastError ?: IllegalStateException("Cannot allocate DynamicsProcessing"))
     }
 
-    private fun buildConfig(channelCount: Int): DynamicsProcessing.Config {
+    private fun buildConfig(channelCount: Int, useMbc: Boolean): DynamicsProcessing.Config {
         val variant = if (dspProfile?.favorFrequencyResolution != false) {
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION
         } else {
@@ -225,8 +278,8 @@ class DynamicsProcessingEngine(
             channelCount,
             true,
             EQ_BAND_COUNT,
-            true,
-            3,
+            useMbc,
+            if (useMbc) 3 else 0,
             false,
             0,
             true
@@ -243,7 +296,10 @@ class DynamicsProcessingEngine(
     }
 }
 
-class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
+class LegacyAudioEffectEngine(
+    private val sessionId: Int,
+    private val onControlLost: ((Int) -> Unit)? = null
+) : SessionAudioEngine {
     private val equalizer: Equalizer = Equalizer(0, sessionId)
     private var bassBoost: BassBoost? = runCatching { BassBoost(0, sessionId) }.getOrNull()
     private var loudnessEnhancer: LoudnessEnhancer? =
@@ -272,6 +328,13 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
             minLevelMb = range.getOrElse(0) { (-1500).toShort() }
             maxLevelMb = range.getOrElse(1) { 1500.toShort() }
             engineName = "Legacy ${numBands}-Band"
+            runCatching {
+                equalizer.setControlStatusListener { _, controlGranted ->
+                    if (!controlGranted) {
+                        onControlLost?.invoke(sessionId)
+                    }
+                }
+            }
         } catch (t: Throwable) {
             release()
             throw t
@@ -287,6 +350,7 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
         limiterEnabled: Boolean,
         limiterThresholdDb: Float,
         channelBalance: Float,
+        mbcEnabled: Boolean,
         isSpeakerRoute: Boolean,
         enabled: Boolean
     ) {
@@ -358,7 +422,12 @@ class LegacyAudioEffectEngine(sessionId: Int) : SessionAudioEngine {
         runCatching { virtualizer?.enabled = enabled && lastVirtualizerStrength > 0 }
     }
 
+    override fun hasControl(): Boolean {
+        return runCatching { equalizer.hasControl() }.getOrDefault(false)
+    }
+
     override fun release() {
+        runCatching { equalizer.setControlStatusListener(null) }
         runCatching { equalizer.enabled = false; equalizer.release() }
         runCatching { bassBoost?.enabled = false; bassBoost?.release() }
         runCatching { loudnessEnhancer?.enabled = false; loudnessEnhancer?.release() }

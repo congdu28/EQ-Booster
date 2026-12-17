@@ -17,11 +17,15 @@ data class SessionApplySnapshot(
     val globalSessionAttached: Boolean,
     val appliedBandsDb: List<Float>,
     val effectivePreAmpDb: Float,
+    val isIdleSuspended: Boolean = false,
+    val selfHealCount: Int = 0,
     val statusMessage: String,
     val lastError: String?
 )
 
-class AudioSessionManager {
+class AudioSessionManager(
+    private val onControlLost: ((Int) -> Unit)? = null
+) {
     private val engines = LinkedHashMap<Int, SessionAudioEngine>()
     private val activeAppSessions = LinkedHashSet<Int>()
 
@@ -33,13 +37,18 @@ class AudioSessionManager {
     private var lastDspProfile: ChipsetDspProfile? = null
     private var lastOutputRoute: OutputRoute = OutputRoute.SPEAKER
     private var isBypassed: Boolean = false
+    private var isIdleSuspended: Boolean = false
+    private var selfHealCount: Int = 0
     private var lastErrorMessage: String? = null
 
     @Synchronized
     fun onSessionOpened(sessionId: Int): SessionApplySnapshot {
         if (sessionId > 0) {
             activeAppSessions.add(sessionId)
-            if (lastSettings.isMasterEnabled &&
+            if (isIdleSuspended) {
+                isIdleSuspended = false
+                ensureRequiredSessionsLocked()
+            } else if (lastSettings.isMasterEnabled &&
                 lastSettings.sessionMode != SessionMode.GLOBAL_MIX &&
                 !engines.containsKey(sessionId)
             ) {
@@ -47,7 +56,8 @@ class AudioSessionManager {
                     engines[sessionId] = AudioEngineFactory.create(
                         sessionId = sessionId,
                         mode = lastSettings.engineMode,
-                        dspProfile = activeDspProfileLocked()
+                        dspProfile = activeDspProfileLocked(),
+                        onControlLost = onControlLost
                     )
                 }.onFailure { err ->
                     lastErrorMessage = "Session $sessionId: ${err.message ?: err.javaClass.simpleName}"
@@ -89,6 +99,7 @@ class AudioSessionManager {
         lastDspProfile = dspProfile
         lastOutputRoute = activeRoute
         isBypassed = bypassed
+        isIdleSuspended = false
 
         if (engineModeChanged || sessionModeChanged || chipsetOptChanged || dspChanged) {
             rebuildEnginesLocked()
@@ -96,6 +107,43 @@ class AudioSessionManager {
             ensureRequiredSessionsLocked()
         }
 
+        return applyCurrentStateLocked()
+    }
+
+    @Synchronized
+    fun setIdleSuspended(idle: Boolean): SessionApplySnapshot {
+        if (idle) {
+            isIdleSuspended = true
+            releaseEnginesOnlyLocked()
+            val effectiveBands = computeCurrentEffectiveBandsLocked()
+            val effectivePreAmp = computeCurrentEffectivePreAmpLocked(effectiveBands)
+            return buildSnapshotLocked(
+                activeEngineLabel = "Nghỉ tiết kiệm pin",
+                effectiveBands = effectiveBands,
+                effectivePreAmp = effectivePreAmp
+            )
+        }
+        if (isIdleSuspended) {
+            isIdleSuspended = false
+        }
+        ensureRequiredSessionsLocked()
+        return applyCurrentStateLocked()
+    }
+
+    @Synchronized
+    fun healIfControlLost(): SessionApplySnapshot? {
+        if (!lastSettings.isMasterEnabled || isIdleSuspended) return null
+
+        val wantGlobal = lastSettings.sessionMode == SessionMode.GLOBAL_MIX ||
+            lastSettings.sessionMode == SessionMode.HYBRID
+        val missingGlobal = wantGlobal && !engines.containsKey(0)
+        val lostControl = engines.values.any { engine -> !engine.hasControl() }
+        if (!missingGlobal && !lostControl && engines.isNotEmpty()) {
+            return null
+        }
+
+        selfHealCount++
+        rebuildEnginesLocked()
         return applyCurrentStateLocked()
     }
 
@@ -121,6 +169,7 @@ class AudioSessionManager {
 
     @Synchronized
     fun releaseAll() {
+        isIdleSuspended = false
         releaseEnginesOnlyLocked()
         activeAppSessions.clear()
     }
@@ -152,7 +201,7 @@ class AudioSessionManager {
 
         if (wantGlobal && !engines.containsKey(0)) {
             runCatching {
-                engines[0] = AudioEngineFactory.create(0, lastSettings.engineMode, dsp)
+                engines[0] = AudioEngineFactory.create(0, lastSettings.engineMode, dsp, onControlLost)
             }.onFailure { err ->
                 lastErrorMessage = "Global Mix (session 0) không khả dụng trên ROM này: ${err.message ?: err.javaClass.simpleName}"
             }
@@ -164,7 +213,7 @@ class AudioSessionManager {
             for (sid in activeAppSessions) {
                 if (!engines.containsKey(sid)) {
                     runCatching {
-                        engines[sid] = AudioEngineFactory.create(sid, lastSettings.engineMode, dsp)
+                        engines[sid] = AudioEngineFactory.create(sid, lastSettings.engineMode, dsp, onControlLost)
                     }.onFailure { err ->
                         lastErrorMessage = "Không thể gắn session $sid: ${err.message ?: err.javaClass.simpleName}"
                     }
@@ -246,6 +295,7 @@ class AudioSessionManager {
                     limiterEnabled = lastProfile.limiterEnabled,
                     limiterThresholdDb = lastProfile.limiterThresholdDb,
                     channelBalance = lastProfile.channelBalance,
+                    mbcEnabled = lastProfile.mbcEnabled,
                     isSpeakerRoute = isSpeakerRoute,
                     enabled = enabledForSession
                 )
@@ -277,6 +327,7 @@ class AudioSessionManager {
         val status = when {
             isBypassed -> "Đang nghe âm gốc (A/B Compare)"
             !lastSettings.isMasterEnabled -> "EQ đang tắt"
+            isIdleSuspended -> "Đang chờ nhạc (tự bật khi phát)"
             engines.isEmpty() && lastSettings.sessionMode == SessionMode.SESSION_ONLY ->
                 "Đang chờ app phát nhạc (Spotify, Zing, YouTube Music...)"
             engines.isEmpty() ->
@@ -295,6 +346,8 @@ class AudioSessionManager {
             globalSessionAttached = globalAttached,
             appliedBandsDb = effectiveBands,
             effectivePreAmpDb = effectivePreAmp,
+            isIdleSuspended = isIdleSuspended,
+            selfHealCount = selfHealCount,
             statusMessage = status,
             lastError = lastErrorMessage
         )

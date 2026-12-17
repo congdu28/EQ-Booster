@@ -184,7 +184,8 @@ data class EqProfileSettings(
     val virtualizerStrength: Int = 0,
     val limiterEnabled: Boolean = true,
     val limiterThresholdDb: Float = -1.0f,
-    val channelBalance: Float = 0f
+    val channelBalance: Float = 0f,
+    val mbcEnabled: Boolean = true
 )
 
 @Immutable
@@ -195,15 +196,31 @@ data class AppSettings(
     val autoSwitchByOutput: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val chipsetOptimizationEnabled: Boolean = true,
+    val smartIdleEnabled: Boolean = true,
     val eqConflictTipDismissed: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val activeOutputRoute: OutputRoute = OutputRoute.SPEAKER,
+    val activeDeviceKey: String? = null,
+    val activeDeviceDisplayName: String = "",
     val profilesByOutput: Map<OutputRoute, EqProfileSettings> = defaultProfilesMap(),
+    val profilesByDeviceKey: Map<String, EqProfileSettings> = emptyMap(),
+    val deviceKeyLabels: Map<String, String> = emptyMap(),
     val customPresets: List<CustomPreset> = emptyList()
 ) {
     fun currentProfile(): EqProfileSettings {
-        val route = if (autoSwitchByOutput) activeOutputRoute else OutputRoute.SPEAKER
-        return profilesByOutput[route] ?: EqProfileSettings()
+        if (!autoSwitchByOutput) {
+            return profilesByOutput[OutputRoute.SPEAKER] ?: EqProfileSettings()
+        }
+        val key = activeDeviceKey
+        if (!key.isNullOrBlank()) {
+            profilesByDeviceKey[key]?.let { return it }
+        }
+        return profilesByOutput[activeOutputRoute] ?: EqProfileSettings()
+    }
+
+    fun hasSavedProfileForActiveDevice(): Boolean {
+        val key = activeDeviceKey
+        return autoSwitchByOutput && !key.isNullOrBlank() && profilesByDeviceKey.containsKey(key)
     }
 
     companion object {
@@ -282,6 +299,8 @@ data class ServiceRuntimeState(
     val outputFormatLabel: String = "",
     val appliedBandsDb: List<Float> = List(EQ_BAND_COUNT) { 0f },
     val effectivePreAmpDb: Float = 0f,
+    val isIdleSuspended: Boolean = false,
+    val selfHealCount: Int = 0,
     val statusMessage: String = "Sẵn sàng xử lý âm thanh",
     val lastError: String? = null
 )

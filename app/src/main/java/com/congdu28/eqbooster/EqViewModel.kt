@@ -245,6 +245,8 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     fun setAudioBrandTuning(tuningId: String) = repository.setAudioBrandTuning(tuningId)
     fun setAudioBrandTuningIntensity(intensity: Float) = repository.setAudioBrandTuningIntensity(intensity)
     fun setChipsetOptimizationEnabled(enabled: Boolean) = repository.setChipsetOptimizationEnabled(enabled)
+    fun setSmartIdleEnabled(enabled: Boolean) = repository.setSmartIdleEnabled(enabled)
+    fun removeSavedDeviceProfile(deviceKey: String) = repository.removeSavedDeviceProfile(deviceKey)
     fun setEqConflictTipDismissed(dismissed: Boolean) = repository.setEqConflictTipDismissed(dismissed)
     fun setThemeMode(mode: ThemeMode) = repository.setThemeMode(mode)
 
@@ -254,6 +256,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     fun setLoudnessBoostMb(mb: Int) = repository.setLoudnessBoostMb(mb)
     fun setVirtualizerStrength(strength: Int) = repository.setVirtualizerStrength(strength)
     fun setLimiterEnabled(enabled: Boolean) = repository.setLimiterEnabled(enabled)
+    fun setMbcEnabled(enabled: Boolean) = repository.setMbcEnabled(enabled)
     fun setChannelBalance(balance: Float) = repository.setChannelBalance(balance)
     fun setUserBandGain(index: Int, gainDb: Float) = repository.setUserBandGain(index, gainDb)
     fun setManualEqEnabled(enabled: Boolean) = repository.setManualEqEnabled(enabled)

@@ -64,6 +64,10 @@ class EqRepository private constructor(context: Context) {
         updateSettings { it.copy(chipsetOptimizationEnabled = enabled) }
     }
 
+    fun setSmartIdleEnabled(enabled: Boolean) {
+        updateSettings { it.copy(smartIdleEnabled = enabled) }
+    }
+
     fun setEqConflictTipDismissed(dismissed: Boolean) {
         updateSettings { it.copy(eqConflictTipDismissed = dismissed) }
     }
@@ -84,8 +88,18 @@ class EqRepository private constructor(context: Context) {
         }
     }
 
-    fun setActiveOutputRoute(route: OutputRoute) {
-        updateSettings { it.copy(activeOutputRoute = route) }
+    fun setActiveOutputRoute(
+        route: OutputRoute,
+        deviceKey: String? = null,
+        deviceDisplayName: String = ""
+    ) {
+        updateSettings {
+            it.copy(
+                activeOutputRoute = route,
+                activeDeviceKey = deviceKey,
+                activeDeviceDisplayName = deviceDisplayName
+            )
+        }
     }
 
     fun selectBoostMode(boostModeId: String, applyRecommendedEffects: Boolean = true) {
@@ -137,6 +151,10 @@ class EqRepository private constructor(context: Context) {
 
     fun setLimiterEnabled(enabled: Boolean) {
         updateCurrentProfile { it.copy(limiterEnabled = enabled) }
+    }
+
+    fun setMbcEnabled(enabled: Boolean) {
+        updateCurrentProfile { it.copy(mbcEnabled = enabled) }
     }
 
     fun setChannelBalance(balance: Float) {
@@ -198,12 +216,34 @@ class EqRepository private constructor(context: Context) {
             createdAtMs = System.currentTimeMillis()
         )
         updateSettings { s ->
-            val route = if (s.autoSwitchByOutput) s.activeOutputRoute else OutputRoute.SPEAKER
-            val updatedMap = s.profilesByOutput.toMutableMap()
-            updatedMap[route] = importedSettings
+            val key = if (s.autoSwitchByOutput) s.activeDeviceKey else null
+            if (!key.isNullOrBlank()) {
+                val updatedDevices = s.profilesByDeviceKey.toMutableMap()
+                updatedDevices[key] = importedSettings
+                val updatedLabels = s.deviceKeyLabels.toMutableMap()
+                updatedLabels[key] = s.activeDeviceDisplayName.ifBlank { key }
+                s.copy(
+                    profilesByDeviceKey = updatedDevices,
+                    deviceKeyLabels = updatedLabels,
+                    customPresets = listOf(preset) + s.customPresets
+                )
+            } else {
+                val route = if (s.autoSwitchByOutput) s.activeOutputRoute else OutputRoute.SPEAKER
+                val updatedMap = s.profilesByOutput.toMutableMap()
+                updatedMap[route] = importedSettings
+                s.copy(
+                    profilesByOutput = updatedMap,
+                    customPresets = listOf(preset) + s.customPresets
+                )
+            }
+        }
+    }
+
+    fun removeSavedDeviceProfile(deviceKey: String) {
+        updateSettings { s ->
             s.copy(
-                profilesByOutput = updatedMap,
-                customPresets = listOf(preset) + s.customPresets
+                profilesByDeviceKey = s.profilesByDeviceKey - deviceKey,
+                deviceKeyLabels = s.deviceKeyLabels - deviceKey
             )
         }
     }
@@ -222,7 +262,10 @@ class EqRepository private constructor(context: Context) {
                 sessionMode = SessionMode.GLOBAL_MIX,
                 autoSwitchByOutput = true,
                 chipsetOptimizationEnabled = true,
-                profilesByOutput = AppSettings.defaultProfilesMap(detectedDevice.matchedProfile.id)
+                smartIdleEnabled = true,
+                profilesByOutput = AppSettings.defaultProfilesMap(detectedDevice.matchedProfile.id),
+                profilesByDeviceKey = emptyMap(),
+                deviceKeyLabels = emptyMap()
             )
         }
     }
@@ -232,11 +275,26 @@ class EqRepository private constructor(context: Context) {
         transform: (EqProfileSettings) -> EqProfileSettings
     ) {
         updateSettings(debouncedPersist = debouncedPersist) { current ->
-            val route = if (current.autoSwitchByOutput) current.activeOutputRoute else OutputRoute.SPEAKER
-            val existing = current.profilesByOutput[route] ?: EqProfileSettings()
-            val updatedMap = current.profilesByOutput.toMutableMap()
-            updatedMap[route] = transform(existing)
-            current.copy(profilesByOutput = updatedMap)
+            val key = if (current.autoSwitchByOutput) current.activeDeviceKey else null
+            if (!key.isNullOrBlank()) {
+                val existing = current.profilesByDeviceKey[key]
+                    ?: current.profilesByOutput[current.activeOutputRoute]
+                    ?: EqProfileSettings()
+                val updatedDevices = current.profilesByDeviceKey.toMutableMap()
+                updatedDevices[key] = transform(existing)
+                val updatedLabels = current.deviceKeyLabels.toMutableMap()
+                updatedLabels[key] = current.activeDeviceDisplayName.ifBlank { key }
+                current.copy(
+                    profilesByDeviceKey = updatedDevices,
+                    deviceKeyLabels = updatedLabels
+                )
+            } else {
+                val route = if (current.autoSwitchByOutput) current.activeOutputRoute else OutputRoute.SPEAKER
+                val existing = current.profilesByOutput[route] ?: EqProfileSettings()
+                val updatedMap = current.profilesByOutput.toMutableMap()
+                updatedMap[route] = transform(existing)
+                current.copy(profilesByOutput = updatedMap)
+            }
         }
     }
 
@@ -289,6 +347,32 @@ class EqRepository private constructor(context: Context) {
                 }
             }
 
+            val devicesObj = obj.optJSONObject("profilesByDeviceKey")
+            val deviceProfilesMap = LinkedHashMap<String, EqProfileSettings>()
+            if (devicesObj != null) {
+                val keys = devicesObj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val pObj = devicesObj.optJSONObject(key)
+                    if (!key.isNullOrBlank() && pObj != null) {
+                        deviceProfilesMap[key] = parseProfile(pObj)
+                    }
+                }
+            }
+
+            val labelsObj = obj.optJSONObject("deviceKeyLabels")
+            val labelsMap = LinkedHashMap<String, String>()
+            if (labelsObj != null) {
+                val keys = labelsObj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val label = labelsObj.optString(key, "").trim()
+                    if (!key.isNullOrBlank() && label.isNotEmpty()) {
+                        labelsMap[key] = label
+                    }
+                }
+            }
+
             val presetsArr = obj.optJSONArray("customPresets")
             val presets = ArrayList<CustomPreset>()
             if (presetsArr != null) {
@@ -312,10 +396,13 @@ class EqRepository private constructor(context: Context) {
                 autoSwitchByOutput = obj.optBoolean("autoSwitchByOutput", true),
                 autoStartOnBoot = obj.optBoolean("autoStartOnBoot", false),
                 chipsetOptimizationEnabled = obj.optBoolean("chipsetOptimizationEnabled", true),
+                smartIdleEnabled = obj.optBoolean("smartIdleEnabled", true),
                 eqConflictTipDismissed = obj.optBoolean("eqConflictTipDismissed", false),
                 themeMode = parseEnum(obj.optString("themeMode"), ThemeMode.SYSTEM),
                 activeOutputRoute = parseEnum(obj.optString("activeOutputRoute"), OutputRoute.SPEAKER),
                 profilesByOutput = map,
+                profilesByDeviceKey = deviceProfilesMap,
+                deviceKeyLabels = labelsMap,
                 customPresets = presets
             )
         } catch (_: Throwable) {
@@ -327,6 +414,16 @@ class EqRepository private constructor(context: Context) {
         val profilesObj = JSONObject()
         settings.profilesByOutput.forEach { (route, profile) ->
             profilesObj.put(route.name, serializeProfile(profile))
+        }
+
+        val devicesObj = JSONObject()
+        settings.profilesByDeviceKey.forEach { (key, profile) ->
+            devicesObj.put(key, serializeProfile(profile))
+        }
+
+        val labelsObj = JSONObject()
+        settings.deviceKeyLabels.forEach { (key, label) ->
+            labelsObj.put(key, label)
         }
 
         val presetsArr = JSONArray()
@@ -348,10 +445,13 @@ class EqRepository private constructor(context: Context) {
             put("autoSwitchByOutput", settings.autoSwitchByOutput)
             put("autoStartOnBoot", settings.autoStartOnBoot)
             put("chipsetOptimizationEnabled", settings.chipsetOptimizationEnabled)
+            put("smartIdleEnabled", settings.smartIdleEnabled)
             put("eqConflictTipDismissed", settings.eqConflictTipDismissed)
             put("themeMode", settings.themeMode.name)
             put("activeOutputRoute", settings.activeOutputRoute.name)
             put("profilesByOutput", profilesObj)
+            put("profilesByDeviceKey", devicesObj)
+            put("deviceKeyLabels", labelsObj)
             put("customPresets", presetsArr)
         }
 
@@ -378,6 +478,7 @@ class EqRepository private constructor(context: Context) {
             put("limiterEnabled", profile.limiterEnabled)
             put("limiterThresholdDb", profile.limiterThresholdDb.toDouble())
             put("channelBalance", profile.channelBalance.toDouble())
+            put("mbcEnabled", profile.mbcEnabled)
         }
     }
 
@@ -405,7 +506,8 @@ class EqRepository private constructor(context: Context) {
             limiterThresholdDb = obj.optDouble("limiterThresholdDb", -1.0).toFloat()
                 .finiteOrDefault(-1.0f).coerceIn(-6f, 0f),
             channelBalance = obj.optDouble("channelBalance", 0.0).toFloat()
-                .finiteOrDefault(0f).coerceIn(-1f, 1f)
+                .finiteOrDefault(0f).coerceIn(-1f, 1f),
+            mbcEnabled = obj.optBoolean("mbcEnabled", true)
         )
     }
 

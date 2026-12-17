@@ -112,6 +112,7 @@ fun BoostDashboardScreen(
     onLoudnessChange: (Int) -> Unit,
     onVirtualizerChange: (Int) -> Unit,
     onLimiterToggle: (Boolean) -> Unit,
+    onMbcToggle: (Boolean) -> Unit,
     onOpenDeviceTab: () -> Unit,
     onDismissConflictTip: () -> Unit,
     onResetAllDefaults: () -> Unit
@@ -382,14 +383,30 @@ fun BoostDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
+                            val routeLabel = if (!settings.activeDeviceKey.isNullOrBlank() && runtimeState.outputDeviceName.isNotBlank()) {
+                                runtimeState.outputDeviceName
+                            } else {
+                                runtimeState.activeOutputRoute.label
+                            }
+                            val statusPillText = if (runtimeState.isIdleSuspended) {
+                                "$routeLabel • Đang nghỉ tiết kiệm pin"
+                            } else {
+                                "$routeLabel • ${runtimeState.activeEngineLabel}"
+                            }
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(if (runtimeState.isServiceRunning) c.green else c.textTertiary)
+                                    .background(
+                                        when {
+                                            runtimeState.isIdleSuspended -> c.warning
+                                            runtimeState.isServiceRunning -> c.green
+                                            else -> c.textTertiary
+                                        }
+                                    )
                             )
                             Text(
-                                text = "${runtimeState.activeOutputRoute.label} • ${runtimeState.activeEngineLabel}",
+                                text = statusPillText,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = c.textPrimary,
@@ -397,7 +414,9 @@ fun BoostDashboardScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        AudioSpectrumBadge(isActive = settings.isMasterEnabled && !holdingCompare)
+                        AudioSpectrumBadge(
+                            isActive = settings.isMasterEnabled && !holdingCompare && !runtimeState.isIdleSuspended
+                        )
                     }
 
                     // Direct floating Bezier curve (no inner frame)
@@ -689,6 +708,34 @@ fun BoostDashboardScreen(
                         onValueChange = { onVirtualizerChange(it.roundToInt()) },
                         valueRange = 0f..1000f
                     )
+
+                    IosHairlineDivider()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Nén đa băng MBC 3 vùng",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "Làm dày âm trầm-trung-cao chuẩn studio, to sạch không đục tiếng",
+                                fontSize = 12.sp,
+                                color = c.textSecondary
+                            )
+                        }
+                        IosToggleSwitch(
+                            checked = profile.mbcEnabled,
+                            onCheckedChange = onMbcToggle
+                        )
+                    }
 
                     IosHairlineDivider()
 
