@@ -5,13 +5,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,18 +62,20 @@ import com.congdu28.eqbooster.model.ServiceRuntimeState
 import com.congdu28.eqbooster.model.SessionMode
 import com.congdu28.eqbooster.model.ThemeMode
 import com.congdu28.eqbooster.ui.components.AppBrandLogo
+import com.congdu28.eqbooster.ui.components.ChevronDirection
 import com.congdu28.eqbooster.ui.components.ChipsetVendorLogo
 import com.congdu28.eqbooster.ui.components.IosActionButton
+import com.congdu28.eqbooster.ui.components.IosChevronIcon
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
 import com.congdu28.eqbooster.ui.components.IosHairlineDivider
 import com.congdu28.eqbooster.ui.components.IosLargeHeader
 import com.congdu28.eqbooster.ui.components.IosSectionHeader
-import com.congdu28.eqbooster.ui.components.IosSegmentedControl
 import com.congdu28.eqbooster.ui.components.IosStatusPill
 import com.congdu28.eqbooster.ui.components.IosToggleSwitch
 import com.congdu28.eqbooster.ui.components.SettingsCategoryIcon
 import com.congdu28.eqbooster.ui.components.iosPressable
 import com.congdu28.eqbooster.ui.theme.EqTheme
+import com.congdu28.eqbooster.ui.theme.resolvePaletteForTheme
 import com.congdu28.eqbooster.update.UpdateReleaseInfo
 import com.congdu28.eqbooster.update.UpdateState
 import java.util.Locale
@@ -176,11 +178,88 @@ fun SettingsScreen(
                     expanded = expandedKey == "theme",
                     onToggle = { toggleSection("theme") }
                 ) {
-                    IosSegmentedControl(
-                        options = ThemeMode.entries.map { it.label },
-                        selectedIndex = ThemeMode.entries.indexOf(settings.themeMode).coerceAtLeast(0),
-                        onSelect = { idx -> onThemeModeChange(ThemeMode.entries[idx]) }
-                    )
+                    val systemIsDark = isSystemInDarkTheme()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { mode ->
+                                    val selected = settings.themeMode == mode
+                                    val swatch = resolvePaletteForTheme(mode, systemIsDark)
+                                    val tileBg = if (selected) {
+                                        c.accent.copy(alpha = if (c.isDark) 0.18f else 0.11f).compositeOver(c.surfaceElevated)
+                                    } else {
+                                        c.surfaceElevated
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(tileBg)
+                                            .border(
+                                                width = if (selected) 1.25.dp else 0.75.dp,
+                                                color = if (selected) c.accent else c.separator,
+                                                shape = RoundedCornerShape(13.dp)
+                                            )
+                                            .iosPressable(hapticOnClick = true) { onThemeModeChange(mode) }
+                                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        // Mini dual-tone swatch preview
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(swatch.background)
+                                                .border(0.75.dp, swatch.separator, RoundedCornerShape(7.dp))
+                                                .padding(3.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(swatch.surface),
+                                                contentAlignment = Alignment.BottomEnd
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .padding(2.dp)
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatch.accent)
+                                                )
+                                            }
+                                        }
+
+                                        Text(
+                                            text = mode.label,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) c.accent else c.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        if (selected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(c.accent)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                 }
 
                 IosHairlineDivider()
@@ -736,10 +815,6 @@ private fun IosExpandableRow(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val c = EqTheme.colors
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        label = "chevronRot"
-    )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -781,12 +856,11 @@ private fun IosExpandableRow(
                 style = TextStyle(fontFeatureSettings = "tnum"),
                 modifier = Modifier.widthIn(max = 128.dp).padding(end = 2.dp)
             )
-            Text(
-                text = "›",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                color = c.textTertiary,
-                modifier = Modifier.rotate(chevronRotation)
+            IosChevronIcon(
+                expanded = expanded,
+                direction = ChevronDirection.RIGHT,
+                tint = c.textTertiary,
+                size = 14.dp
             )
         }
 

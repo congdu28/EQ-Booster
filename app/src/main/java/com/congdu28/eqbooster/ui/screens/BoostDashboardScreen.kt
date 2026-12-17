@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +63,7 @@ import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
+import com.congdu28.eqbooster.model.SessionMode
 import com.congdu28.eqbooster.ui.components.AppBrandLogo
 import com.congdu28.eqbooster.ui.components.AudioBrandWordmark
 import com.congdu28.eqbooster.ui.components.AudioSpectrumBadge
@@ -69,6 +71,7 @@ import com.congdu28.eqbooster.ui.components.BoostModeIcon
 import com.congdu28.eqbooster.ui.components.DeviceBrandIcon
 import com.congdu28.eqbooster.ui.components.EqCurveCanvas
 import com.congdu28.eqbooster.ui.components.IosActionButton
+import com.congdu28.eqbooster.ui.components.IosChevronIcon
 import com.congdu28.eqbooster.ui.components.IosControlCenterSlider
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
 import com.congdu28.eqbooster.ui.components.IosHairlineDivider
@@ -162,9 +165,19 @@ fun BoostDashboardScreen(
     ) {
         // Apple iOS Header + Logo + Master Switch
         item(key = "boost_header") {
+            val captureModeSubtitle = when (settings.sessionMode) {
+                SessionMode.GLOBAL_MIX -> "Toàn hệ thống (Global Mix)"
+                SessionMode.HYBRID -> "Kết hợp thông minh (Hybrid)"
+                SessionMode.SESSION_ONLY -> "Theo từng App (Session)"
+            }
+            val headerSubtitle = when {
+                holdingCompare -> "Đang nghe âm gốc (A/B)"
+                !settings.isMasterEnabled -> "Đã tạm tắt EQ"
+                else -> captureModeSubtitle
+            }
             IosLargeHeader(
                 title = "EQ Booster",
-                subtitle = if (holdingCompare) "Đang nghe âm gốc (A/B)" else runtimeState.statusMessage,
+                subtitle = headerSubtitle,
                 leading = {
                     AppBrandLogo(size = 40.dp, cornerRadius = 11.dp)
                 },
@@ -457,7 +470,8 @@ fun BoostDashboardScreen(
         item(key = "boost_brands_header") {
             IosSectionHeader(
                 title = "Chất âm hãng loa (${audioBrandTunings.size})",
-                trailingText = if (brandsExpanded) "Thu gọn ⌃" else "Xem tất cả ⌄",
+                trailingText = if (brandsExpanded) "Thu gọn" else "Xem tất cả",
+                trailingExpanded = brandsExpanded,
                 onTrailingClick = { brandsExpanded = !brandsExpanded }
             )
         }
@@ -505,10 +519,11 @@ fun BoostDashboardScreen(
                 if (audioBrandTunings.size > 4) {
                     ExpandToggleBar(
                         label = if (brandsExpanded) {
-                            "Thu gọn danh sách hãng ⌃"
+                            "Thu gọn danh sách hãng"
                         } else {
-                            "Xem thêm ${audioBrandTunings.size - 4} hãng loa ⌄"
+                            "Xem thêm ${audioBrandTunings.size - 4} hãng loa"
                         },
+                        expanded = brandsExpanded,
                         onClick = { brandsExpanded = !brandsExpanded }
                     )
                 }
@@ -531,7 +546,8 @@ fun BoostDashboardScreen(
         item(key = "boost_modes_header") {
             IosSectionHeader(
                 title = "Chế độ Boost nhanh (${boostModes.size})",
-                trailingText = if (modesExpanded) "Thu gọn ⌃" else "Xem tất cả ⌄",
+                trailingText = if (modesExpanded) "Thu gọn" else "Xem tất cả",
+                trailingExpanded = modesExpanded,
                 onTrailingClick = { modesExpanded = !modesExpanded }
             )
         }
@@ -579,10 +595,11 @@ fun BoostDashboardScreen(
                 if (boostModes.size > 4) {
                     ExpandToggleBar(
                         label = if (modesExpanded) {
-                            "Thu gọn chế độ Boost ⌃"
+                            "Thu gọn chế độ Boost"
                         } else {
-                            "Xem thêm ${boostModes.size - 4} chế độ Boost ⌄"
+                            "Xem thêm ${boostModes.size - 4} chế độ Boost"
                         },
+                        expanded = modesExpanded,
                         onClick = { modesExpanded = !modesExpanded }
                     )
                 }
@@ -763,7 +780,7 @@ private fun BrandGridCard(
 ) {
     val c = EqTheme.colors
     val targetBg = if (selected) {
-        if (c.isDark) Color(0xFF0A192F) else c.accentSoft
+        c.accent.copy(alpha = if (c.isDark) 0.16f else 0.11f).compositeOver(c.surface)
     } else {
         c.surface
     }
@@ -842,7 +859,7 @@ private fun BoostModeGridCard(
 ) {
     val c = EqTheme.colors
     val targetBg = if (selected) {
-        if (c.isDark) Color(0xFF0A192F) else c.accentSoft
+        c.accent.copy(alpha = if (c.isDark) 0.16f else 0.11f).compositeOver(c.surface)
     } else {
         c.surface
     }
@@ -897,6 +914,7 @@ private fun BoostModeGridCard(
 @Composable
 private fun ExpandToggleBar(
     label: String,
+    expanded: Boolean,
     onClick: () -> Unit
 ) {
     val c = EqTheme.colors
@@ -910,13 +928,23 @@ private fun ExpandToggleBar(
             .iosPressable(hapticOnClick = true, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = c.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            IosChevronIcon(
+                expanded = expanded,
+                tint = c.textSecondary,
+                size = 14.dp
+            )
+        }
     }
 }

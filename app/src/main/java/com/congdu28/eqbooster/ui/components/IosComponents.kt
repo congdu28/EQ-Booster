@@ -51,12 +51,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -179,12 +182,60 @@ fun IosLargeHeader(
     }
 }
 
+enum class ChevronDirection {
+    DOWN,
+    RIGHT
+}
+
+@Composable
+fun IosChevronIcon(
+    expanded: Boolean,
+    tint: Color,
+    direction: ChevronDirection = ChevronDirection.DOWN,
+    size: Dp = 14.dp,
+    modifier: Modifier = Modifier
+) {
+    val targetRotation = when (direction) {
+        ChevronDirection.DOWN -> if (expanded) 180f else 0f
+        ChevronDirection.RIGHT -> if (expanded) 0f else -90f
+    }
+    val rotation by animateFloatAsState(
+        targetValue = targetRotation,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "iosChevronRot"
+    )
+
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .rotate(rotation)
+    ) {
+        val w = this.size.width
+        val h = this.size.height
+        val path = Path().apply {
+            moveTo(w * 0.22f, h * 0.36f)
+            lineTo(w * 0.50f, h * 0.66f)
+            lineTo(w * 0.78f, h * 0.36f)
+        }
+        drawPath(
+            path = path,
+            color = tint,
+            style = Stroke(
+                width = 1.9.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+    }
+}
+
 @Composable
 fun IosSectionHeader(
     title: String,
     trailingText: String? = null,
     onTrailingClick: (() -> Unit)? = null,
     trailingColor: Color? = null,
+    trailingExpanded: Boolean? = null,
     modifier: Modifier = Modifier
 ) {
     val c = EqTheme.colors
@@ -206,7 +257,8 @@ fun IosSectionHeader(
             modifier = Modifier.weight(1f)
         )
         if (!trailingText.isNullOrBlank()) {
-            val textMod = if (onTrailingClick != null) {
+            val resolvedTrailingColor = trailingColor ?: c.accent
+            val actionMod = if (onTrailingClick != null) {
                 Modifier
                     .clip(CircleShape)
                     .iosPressable(hapticOnClick = true, onClick = onTrailingClick)
@@ -214,16 +266,39 @@ fun IosSectionHeader(
             } else {
                 Modifier.padding(start = 8.dp)
             }
-            Text(
-                text = trailingText,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = trailingColor ?: c.accent,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-                modifier = textMod
-            )
+            if (trailingExpanded != null) {
+                Row(
+                    modifier = actionMod,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = trailingText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = resolvedTrailingColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                    IosChevronIcon(
+                        expanded = trailingExpanded,
+                        tint = resolvedTrailingColor,
+                        size = 13.dp
+                    )
+                }
+            } else {
+                Text(
+                    text = trailingText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = resolvedTrailingColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    modifier = actionMod
+                )
+            }
         }
     }
 }
@@ -473,8 +548,8 @@ fun IosControlCenterSlider(
 
     val fillAlpha by animateFloatAsState(
         targetValue = when {
-            isDragging -> if (c.isDark) 0.36f else 0.26f
-            else -> if (c.isDark) 0.24f else 0.16f
+            isDragging -> if (c.isDark) 0.42f else 0.28f
+            else -> if (c.isDark) 0.30f else 0.18f
         },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "ccFillAlpha"
@@ -486,7 +561,7 @@ fun IosControlCenterSlider(
             .height(44.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(c.surfaceElevated)
-            .border(0.5.dp, c.separator, RoundedCornerShape(14.dp))
+            .border(0.75.dp, c.separator, RoundedCornerShape(14.dp))
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(valueRange) {
                 detectTapGestures { offset ->

@@ -52,7 +52,12 @@ enum class OutputRoute(val label: String) {
 enum class ThemeMode(val label: String) {
     SYSTEM("Hệ thống"),
     LIGHT("Sáng"),
-    DARK("Tối")
+    DARK("Tối Than"),
+    MIDNIGHT_BLUE("Xanh Đêm"),
+    ROYAL_PURPLE("Tím Studio"),
+    EMERALD_DARK("Lục Bảo"),
+    AMBER_GOLD("Hổ Phách"),
+    ROSE_LIGHT("Hồng Phấn")
 }
 
 enum class SpeakerType(val label: String) {
