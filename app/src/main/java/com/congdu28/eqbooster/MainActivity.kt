@@ -183,6 +183,8 @@ private fun EqBoosterApp(viewModel: EqViewModel) {
                 2 -> EqProScreen(
                     settings = settings,
                     activeDeviceProfile = activeDeviceProfile,
+                    activeOutputRoute = runtimeState.activeOutputRoute,
+                    hasSmartPaHardware = settings.chipsetOptimizationEnabled && hardwareInfo.dspProfile.hasSmartPaHardware,
                     onToggleMaster = viewModel::toggleMaster,
                     onManualEqToggle = viewModel::setManualEqEnabled,
                     onBandChange = viewModel::setUserBandGain,

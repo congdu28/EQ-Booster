@@ -1,5 +1,12 @@
 # Lịch sử phiên bản EQ Booster
 
+## v2.7
+- **Chuẩn hóa 14 chất âm hãng loa & 10 chế độ Boost:** Cân bằng âm lượng (loudness-matched) sát đặc trưng thực tế từng hãng (Bose, Harman Kardon, JBL, Sony, Sennheiser, Focal, Devialet...), tự áp độ rộng âm trường khi đổi hãng và reset đúng Treble khi chuyển chế độ Boost.
+- **Chống bão hòa & bảo vệ loa thông minh:** Bổ sung nén mềm Soft-Knee chống cắt phẳng `+15 dB`, sửa lỗi cộng trùng Pre-Amp, tự giảm chồng lặp `SIGNATURE` và phân cấp bảo vệ loa ngoài theo phần cứng (**Mono / Stereo / SmartPA**).
+- **Nhận diện Driver âm thanh & Audio HAL đa hãng:** Quét sâu Qualcomm Aqstic/WSA SmartPA, MediaTek Aurisys/BesLoudness, Samsung SoundAlive/Cirrus, Xiaomi MiSound/Dirac, OPLUS OReality, Vivo Hi-Fi DAC, Huawei Histen, Sony DSEE, ASUS AudioWizard cùng loạt SoC mới 2025–2026.
+- **Tối ưu DSP theo đúng Driver hãng:** Tự căn khung xử lý theo độ trễ thực tế, điều chỉnh tỷ lệ nén MBC & headroom chống bơm/rè trên BesLoudness/OEM DSP, gợi ý chuyển **Hybrid** khi máy có Hardware Audio Offload và giữ sạch dải động cho **USB DAC Hi-Res**.
+- **Tự động AutoEQ Bluetooth/USB & mở rộng thiết bị:** Tự khớp cấu hình AutoEQ cho AirPods, Sony XM, Galaxy Buds, JBL, Bose, Marshall, Sennheiser, Soundcore, USB DAC; bổ sung Nothing, Motorola, Nubia/RedMagic, Tecno/Infinix và sửa lỗi nhận nhầm mã máy Xiaomi/OPPO.
+
 ## v2.6
 - **Tăng cường bảo mật & ẩn thông tin mã nguồn:** Ẩn toàn bộ liên kết máy chủ mã nguồn khỏi giao diện, thông báo lỗi và siêu dữ liệu đóng gói (`vcsInfo = false`, giải mã động endpoint).
 - **Xác thực chữ ký APK khi cập nhật:** Tự động kiểm tra gói tải về đúng `applicationId` và khớp chứng chỉ SHA-256 trước khi cho phép cài đặt, đồng thời chặn chuyển hướng ngoài tên miền tin cậy.

@@ -127,7 +127,7 @@ object DeviceDetector {
         "V2309" to "Vivo X100 Pro",
         "V2308" to "Vivo X100",
 
-        // HONOR / Sony / ASUS
+        // HONOR / Sony / ASUS / Nothing / Motorola / Nubia
         "PTP-AN10" to "HONOR Magic7 Pro",
         "PTP-N49" to "HONOR Magic7 Pro",
         "BVL-AN16" to "HONOR Magic6 Pro",
@@ -137,8 +137,35 @@ object DeviceDetector {
         "XQ-DQ54" to "Sony Xperia 1 V",
         "XQ-DQ72" to "Sony Xperia 1 V",
         "AI2501" to "ASUS ROG Phone 9",
-        "AI2401" to "ASUS ROG Phone 8"
+        "AI2401" to "ASUS ROG Phone 8",
+        "A065" to "Nothing Phone (2)",
+        "A142" to "Nothing Phone (2a)",
+        "A015" to "CMF Phone 1",
+        "NX789J" to "RedMagic 10 Pro",
+        "NX769J" to "RedMagic 9 Pro"
     ).sortedByDescending { it.first.length }
+
+    fun matchHeadphoneAutoEqProfile(
+        deviceDisplayName: String,
+        profiles: List<DeviceProfile>
+    ): DeviceProfile? {
+        val hay = deviceDisplayName.trim().lowercase()
+        if (hay.isEmpty()) return null
+
+        var bestProfile: DeviceProfile? = null
+        var bestLen = 0
+        for (profile in profiles) {
+            if (profile.speakerType != SpeakerType.HEADPHONE) continue
+            for (kw in profile.matchKeywords) {
+                val cleanKw = kw.trim().lowercase()
+                if (cleanKw.isNotEmpty() && hay.contains(cleanKw) && cleanKw.length > bestLen) {
+                    bestLen = cleanKw.length
+                    bestProfile = profile
+                }
+            }
+        }
+        return bestProfile
+    }
 
     fun detectCurrentDevice(profiles: List<DeviceProfile>): DetectedDeviceInfo {
         val marketNameProp = MARKET_NAME_SYSPROPS.firstNotNullOfOrNull { key ->
@@ -265,6 +292,12 @@ object DeviceDetector {
             "google" -> "Google"
             "sony" -> "Sony"
             "asus" -> "ASUS"
+            "nothing" -> "Nothing"
+            "motorola" -> "Motorola"
+            "nubia" -> "Nubia"
+            "tecno" -> "Tecno"
+            "infinix" -> "Infinix"
+            "itel" -> "itel"
             else -> candidate.replaceFirstChar { it.uppercase() }
         }
     }
@@ -309,10 +342,13 @@ object DeviceDetector {
             haystack.contains("realme") -> "realme"
             haystack.contains("honor") || haystack.contains("huawei") -> "honor"
             haystack.contains("sony") || haystack.contains("xperia") -> "sony"
+            haystack.contains("nothing") || haystack.contains("cmf") -> "nothing"
+            haystack.contains("motorola") || haystack.contains("moto ") -> "motorola"
+            haystack.contains("nubia") || haystack.contains("redmagic") -> "nubia"
+            haystack.contains("tecno") || haystack.contains("infinix") || haystack.contains("itel") -> "transsion"
             haystack.contains("google") || haystack.contains("pixel") ||
                 haystack.contains("oneplus") || haystack.contains("asus") ||
-                haystack.contains("rog") || haystack.contains("nothing") ||
-                haystack.contains("cmf") -> "google_oneplus"
+                haystack.contains("rog") -> "google_oneplus"
             else -> null
         }
     }

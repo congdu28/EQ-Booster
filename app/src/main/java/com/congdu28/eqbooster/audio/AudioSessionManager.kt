@@ -10,6 +10,7 @@ import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.EqProfileSettings
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.SessionMode
+import com.congdu28.eqbooster.model.SpeakerType
 
 data class SessionApplySnapshot(
     val activeEngineLabel: String,
@@ -89,7 +90,10 @@ class AudioSessionManager(
         val sessionModeChanged = settings.sessionMode != lastSettings.sessionMode
         val chipsetOptChanged = settings.chipsetOptimizationEnabled != lastSettings.chipsetOptimizationEnabled
         val dspChanged = dspProfile?.hiResMode != lastDspProfile?.hiResMode ||
-            dspProfile?.preferredFrameDurationMs != lastDspProfile?.preferredFrameDurationMs
+            dspProfile?.preferredFrameDurationMs != lastDspProfile?.preferredFrameDurationMs ||
+            dspProfile?.favorFrequencyResolution != lastDspProfile?.favorFrequencyResolution ||
+            dspProfile?.driverFamily != lastDspProfile?.driverFamily ||
+            dspProfile?.hasSmartPaHardware != lastDspProfile?.hasSmartPaHardware
 
         lastSettings = settings
         lastProfile = profile
@@ -226,15 +230,26 @@ class AudioSessionManager(
     }
 
     private fun computeCurrentEffectiveBandsLocked(): List<Float> {
-        val deviceCurve = lastDeviceProfile?.correctionCurve ?: List(EQ_BAND_COUNT) { 0f }
+        val deviceProfile = lastDeviceProfile
+        val deviceCurve = deviceProfile?.correctionCurve ?: List(EQ_BAND_COUNT) { 0f }
         val boostOffsets = lastBoostMode?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
         val brandOffsets = lastBrandTuning?.bandOffsetsDb ?: List(EQ_BAND_COUNT) { 0f }
         val isSpeakerRoute = lastOutputRoute == OutputRoute.SPEAKER
+        val activeDsp = activeDspProfileLocked()
         val effectiveUserBands = if (lastProfile.manualEqEnabled) {
             lastProfile.userBandGainsDb
         } else {
             List(EQ_BAND_COUNT) { 0f }
         }
+        val speakerProtection = EqCurveCalculator.resolveSpeakerProtectionLevel(
+            isSpeakerRoute = isSpeakerRoute,
+            limiterEnabled = lastProfile.limiterEnabled,
+            speakerType = deviceProfile?.speakerType ?: SpeakerType.STEREO,
+            hasSmartPaHardware = activeDsp?.hasSmartPaHardware == true
+        )
+        val duplicateSignature = deviceProfile?.speakerType == SpeakerType.SIGNATURE &&
+            lastBrandTuning != null && lastBrandTuning?.id != "none"
+
         return EqCurveCalculator.computeEffectiveBands(
             deviceCurve = deviceCurve,
             boostOffsets = boostOffsets,
@@ -243,18 +258,22 @@ class AudioSessionManager(
             trebleStrength = lastProfile.trebleBoostStrength,
             brandTuningOffsets = brandOffsets,
             brandTuningIntensity = lastProfile.audioBrandTuningIntensity,
-            protectSpeakerSubSonic = isSpeakerRoute && lastProfile.limiterEnabled
+            speakerProtectionLevel = speakerProtection,
+            dampDuplicateSignature = duplicateSignature,
+            softHeadroomGuard = lastProfile.limiterEnabled
         )
     }
 
     private fun computeCurrentEffectivePreAmpLocked(effectiveBands: List<Float>): Float {
         val recommendedPreAmp = lastDeviceProfile?.recommendedPreAmpDb ?: 0f
+        val driverHeadroomOffset = activeDspProfileLocked()?.headroomOffsetDb ?: 0f
         return EqCurveCalculator.computeEffectivePreAmpDb(
             userPreAmpDb = lastProfile.preAmpDb,
             loudnessMb = lastProfile.loudnessBoostMb,
             deviceRecommendedPreAmp = recommendedPreAmp,
             effectiveBands = effectiveBands,
-            limiterEnabled = lastProfile.limiterEnabled
+            limiterEnabled = lastProfile.limiterEnabled,
+            driverHeadroomOffsetDb = driverHeadroomOffset
         )
     }
 

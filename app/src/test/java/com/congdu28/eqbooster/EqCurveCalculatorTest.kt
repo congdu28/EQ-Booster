@@ -1,11 +1,16 @@
 package com.congdu28.eqbooster
 
 import com.congdu28.eqbooster.model.AppSettings
+import com.congdu28.eqbooster.model.AudioBrandTuningsCatalog
+import com.congdu28.eqbooster.model.BoostModesCatalog
 import com.congdu28.eqbooster.model.EQ_BAND_COUNT
 import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.EqProfileSettings
 import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
+import com.congdu28.eqbooster.model.OutputRoute
+import com.congdu28.eqbooster.model.SpeakerProtectionLevel
+import com.congdu28.eqbooster.model.SpeakerType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -171,5 +176,125 @@ class EqCurveCalculatorTest {
             assertTrue(g.isFinite())
         }
         assertEquals(2.5f, decoded.second.userBandGainsDb[2], 0.01f)
+    }
+
+    @Test
+    fun brandTunings_areLoudnessMatchedAndHaveDistinctTonalSignatures() {
+        for (tuning in AudioBrandTuningsCatalog.all) {
+            val meanDb = tuning.bandOffsetsDb.average().toFloat()
+            assertTrue(
+                "Brand ${tuning.id} mean gain $meanDb dB should stay near zero-mean",
+                meanDb in -0.5f..1.2f
+            )
+        }
+        // Sennheiser must stay smooth/warm in 4-8kHz compared to bright Focal
+        val senn = AudioBrandTuningsCatalog.findById("sennheiser")
+        val focal = AudioBrandTuningsCatalog.findById("focal")
+        assertTrue(senn.bandOffsetsDb[7] < focal.bandOffsetsDb[7])
+        assertTrue(senn.bandOffsetsDb[8] < focal.bandOffsetsDb[8])
+
+        // Night Soft & Vocal Clear must suggest 0 treble boost
+        assertEquals(0, BoostModesCatalog.findById("night_soft").suggestedTrebleStrength)
+        assertEquals(0, BoostModesCatalog.findById("vocal_clear").suggestedTrebleStrength)
+        assertTrue(BoostModesCatalog.findById("edm_vinahouse").suggestedTrebleStrength > 0)
+    }
+
+    @Test
+    fun computeEffectiveBands_appliesSpeakerTiersSoftKneeAndDuplicateSignatureDamping() {
+        val heavyBass = listOf(10f, 8f, 6f, 2f, 0f, 0f, 0f, 0f, 0f, 0f)
+
+        val monoSafe = EqCurveCalculator.computeEffectiveBands(
+            deviceCurve = heavyBass,
+            boostOffsets = List(EQ_BAND_COUNT) { 0f },
+            userBands = List(EQ_BAND_COUNT) { 0f },
+            bassStrength = 0,
+            speakerProtectionLevel = SpeakerProtectionLevel.MONO_STRICT
+        )
+        assertEquals(0.0f, monoSafe[0], 0.001f)
+        assertEquals(4.5f, monoSafe[1], 0.001f)
+
+        val smartPa = EqCurveCalculator.computeEffectiveBands(
+            deviceCurve = heavyBass,
+            boostOffsets = List(EQ_BAND_COUNT) { 0f },
+            userBands = List(EQ_BAND_COUNT) { 0f },
+            bassStrength = 0,
+            speakerProtectionLevel = SpeakerProtectionLevel.STEREO_SMARTPA
+        )
+        assertEquals(4.5f, smartPa[0], 0.001f)
+        assertTrue(smartPa[1] > monoSafe[1])
+
+        // Soft knee keeps stacked extremes below hard +15 dB flat clip
+        val stacked = EqCurveCalculator.computeEffectiveBands(
+            deviceCurve = listOf(6f, 6f, 4f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+            boostOffsets = listOf(6f, 6f, 4f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+            userBands = listOf(5f, 3f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+            bassStrength = 800,
+            softHeadroomGuard = true
+        )
+        assertTrue(stacked[0] < MAX_BAND_GAIN_DB)
+        assertTrue(stacked[0] > stacked[1])
+
+        // Duplicate signature guard damps brand layer when a SIGNATURE profile is also chosen
+        val jblCurve = AudioBrandTuningsCatalog.findById("jbl").bandOffsetsDb
+        val undamped = EqCurveCalculator.computeEffectiveBands(
+            deviceCurve = jblCurve,
+            boostOffsets = List(EQ_BAND_COUNT) { 0f },
+            userBands = List(EQ_BAND_COUNT) { 0f },
+            bassStrength = 0,
+            brandTuningOffsets = jblCurve,
+            dampDuplicateSignature = false
+        )
+        val damped = EqCurveCalculator.computeEffectiveBands(
+            deviceCurve = jblCurve,
+            boostOffsets = List(EQ_BAND_COUNT) { 0f },
+            userBands = List(EQ_BAND_COUNT) { 0f },
+            bassStrength = 0,
+            brandTuningOffsets = jblCurve,
+            dampDuplicateSignature = true
+        )
+        assertTrue(damped[1] < undamped[1] - 1.5f)
+    }
+
+    @Test
+    fun resolveSpeakerProtectionAndDriverHeadroom_respectHardwareAndUsbDefaults() {
+        assertEquals(
+            SpeakerProtectionLevel.MONO_STRICT,
+            EqCurveCalculator.resolveSpeakerProtectionLevel(true, true, SpeakerType.MONO, false)
+        )
+        assertEquals(
+            SpeakerProtectionLevel.STEREO_SMARTPA,
+            EqCurveCalculator.resolveSpeakerProtectionLevel(true, true, SpeakerType.STEREO, true)
+        )
+        assertEquals(
+            SpeakerProtectionLevel.NONE,
+            EqCurveCalculator.resolveSpeakerProtectionLevel(false, true, SpeakerType.MONO, false)
+        )
+
+        // Driver headroom offset reduces effective Pre-Amp cap to avoid OEM double-compression
+        val bands = List(EQ_BAND_COUNT) { 4f }
+        val cleanPreAmp = EqCurveCalculator.computeEffectivePreAmpDb(
+            userPreAmpDb = 4f,
+            loudnessMb = 400,
+            deviceRecommendedPreAmp = 2f,
+            effectiveBands = bands,
+            limiterEnabled = true,
+            driverHeadroomOffsetDb = 0f
+        )
+        val besLoudnessPreAmp = EqCurveCalculator.computeEffectivePreAmpDb(
+            userPreAmpDb = 4f,
+            loudnessMb = 400,
+            deviceRecommendedPreAmp = 2f,
+            effectiveBands = bands,
+            limiterEnabled = true,
+            driverHeadroomOffsetDb = -1.5f
+        )
+        assertTrue(besLoudnessPreAmp < cleanPreAmp)
+
+        // USB DAC default keeps clean uncompressed dynamics (MBC off, zero loudness/bass/treble boost)
+        val usbDefault = AppSettings.defaultProfilesMap()["USB_AUDIO".let { OutputRoute.valueOf(it) }]!!
+        assertFalse(usbDefault.mbcEnabled)
+        assertEquals(0, usbDefault.bassBoostStrength)
+        assertEquals(0, usbDefault.trebleBoostStrength)
+        assertEquals(0, usbDefault.loudnessBoostMb)
     }
 }

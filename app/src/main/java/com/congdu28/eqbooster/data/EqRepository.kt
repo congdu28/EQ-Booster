@@ -3,6 +3,7 @@ package com.congdu28.eqbooster.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.congdu28.eqbooster.model.AppSettings
+import com.congdu28.eqbooster.model.AudioBrandTuningsCatalog
 import com.congdu28.eqbooster.model.BoostModesCatalog
 import com.congdu28.eqbooster.model.CustomPreset
 import com.congdu28.eqbooster.model.DeviceProfile
@@ -77,8 +78,18 @@ class EqRepository private constructor(context: Context) {
     }
 
     fun setAudioBrandTuning(tuningId: String) {
+        val tuning = AudioBrandTuningsCatalog.findById(tuningId)
         updateCurrentProfile { current ->
-            current.copy(audioBrandTuningId = tuningId)
+            val spatialPriorityMode = current.boostModeId == "fps_gaming" || current.boostModeId == "cinema_3d"
+            val nextVirtualizer = when {
+                tuning.id == "none" && !spatialPriorityMode -> 0
+                spatialPriorityMode -> maxOf(current.virtualizerStrength, tuning.suggestedVirtualizer)
+                else -> tuning.suggestedVirtualizer
+            }
+            current.copy(
+                audioBrandTuningId = tuning.id,
+                virtualizerStrength = nextVirtualizer
+            )
         }
     }
 
@@ -93,11 +104,49 @@ class EqRepository private constructor(context: Context) {
         deviceKey: String? = null,
         deviceDisplayName: String = ""
     ) {
-        updateSettings {
-            it.copy(
+        updateSettings { current ->
+            var nextDevices = current.profilesByDeviceKey
+            var nextLabels = current.deviceKeyLabels
+
+            // Auto-assign matched AutoEQ headphone/DAC profile on first connection of a named BT/USB device
+            if (current.autoSwitchByOutput &&
+                !deviceKey.isNullOrBlank() &&
+                !current.profilesByDeviceKey.containsKey(deviceKey)
+            ) {
+                val matchedAutoEq = DeviceDetector.matchHeadphoneAutoEqProfile(
+                    deviceDisplayName = deviceDisplayName,
+                    profiles = deviceProfiles
+                )
+                if (matchedAutoEq != null) {
+                    val base = current.profilesByOutput[route] ?: EqProfileSettings()
+                    val seeded = if (route == OutputRoute.USB_AUDIO) {
+                        base.copy(
+                            deviceProfileId = matchedAutoEq.id,
+                            preAmpDb = matchedAutoEq.recommendedPreAmpDb,
+                            limiterThresholdDb = matchedAutoEq.recommendedLimiterDb,
+                            bassBoostStrength = 0,
+                            trebleBoostStrength = 0,
+                            loudnessBoostMb = 0,
+                            mbcEnabled = false
+                        )
+                    } else {
+                        base.copy(
+                            deviceProfileId = matchedAutoEq.id,
+                            preAmpDb = matchedAutoEq.recommendedPreAmpDb,
+                            limiterThresholdDb = matchedAutoEq.recommendedLimiterDb
+                        )
+                    }
+                    nextDevices = current.profilesByDeviceKey + (deviceKey to seeded)
+                    nextLabels = current.deviceKeyLabels + (deviceKey to deviceDisplayName.ifBlank { deviceKey })
+                }
+            }
+
+            current.copy(
                 activeOutputRoute = route,
                 activeDeviceKey = deviceKey,
-                activeDeviceDisplayName = deviceDisplayName
+                activeDeviceDisplayName = deviceDisplayName,
+                profilesByDeviceKey = nextDevices,
+                deviceKeyLabels = nextLabels
             )
         }
     }
@@ -106,11 +155,19 @@ class EqRepository private constructor(context: Context) {
         val mode = BoostModesCatalog.findById(boostModeId)
         updateCurrentProfile { current ->
             if (applyRecommendedEffects && mode.id != "custom_pro") {
+                val brandTuning = AudioBrandTuningsCatalog.findById(current.audioBrandTuningId)
+                val keepCleanNoVirtualizer = mode.id == "vocal_clear" || mode.id == "night_soft" || mode.id == "safe_loud"
+                val resolvedVirtualizer = when {
+                    mode.suggestedVirtualizerStrength > 0 -> mode.suggestedVirtualizerStrength
+                    keepCleanNoVirtualizer -> 0
+                    else -> brandTuning.suggestedVirtualizer
+                }
                 current.copy(
                     boostModeId = mode.id,
                     bassBoostStrength = mode.suggestedBassStrength,
+                    trebleBoostStrength = mode.suggestedTrebleStrength,
                     loudnessBoostMb = mode.suggestedLoudnessMb,
-                    virtualizerStrength = mode.suggestedVirtualizerStrength
+                    virtualizerStrength = resolvedVirtualizer
                 )
             } else {
                 current.copy(boostModeId = mode.id)

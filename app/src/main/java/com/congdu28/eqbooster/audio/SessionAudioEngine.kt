@@ -53,7 +53,7 @@ object AudioEngineFactory {
                 return DynamicsProcessingEngine(sessionId, dspProfile, onControlLost)
             }
         }
-        return LegacyAudioEffectEngine(sessionId, onControlLost)
+        return LegacyAudioEffectEngine(sessionId, dspProfile, onControlLost)
     }
 }
 
@@ -87,6 +87,7 @@ class DynamicsProcessingEngine(
     override val engineName: String = when {
         dspProfile == null -> "Dynamics 10-Band"
         dspProfile.hiResMode -> "Dynamics 10-Band • Hi-Res"
+        dspProfile.hasSmartPaHardware -> "Dynamics 10-Band • ${dspProfile.vendor.shortBadge} SmartPA"
         else -> "Dynamics 10-Band • ${dspProfile.vendor.shortBadge}"
     }
 
@@ -141,6 +142,8 @@ class DynamicsProcessingEngine(
         if (mbcSupported) {
             val intensity = (loudnessMb / 1000f).coerceIn(0f, 1f)
             val hiRes = dspProfile?.hiResMode == true
+            val ratioScale = (dspProfile?.mbcRatioScale ?: 1.0f).coerceIn(0.5f, 1.1f)
+            val postGainScale = (dspProfile?.mbcPostGainScale ?: 1.0f).coerceIn(0.5f, 1.1f)
 
             mbcStage.isEnabled = mbcEnabled
             for (i in 0 until 3) {
@@ -152,29 +155,33 @@ class DynamicsProcessingEngine(
                             mbcBand.attackTime = 15f
                             mbcBand.releaseTime = 120f
                             mbcBand.kneeWidth = 6f
-                            mbcBand.ratio = if (hiRes) 1.45f + intensity * 0.35f else 1.75f + intensity * 0.55f
+                            val baseRatio = if (hiRes) 1.45f + intensity * 0.35f else 1.75f + intensity * 0.55f
+                            mbcBand.ratio = 1.0f + (baseRatio - 1.0f) * ratioScale
                             mbcBand.threshold = -16f - intensity * 5f
-                            mbcBand.postGain = if (isSpeakerRoute && limiterEnabled) {
+                            val basePost = if (isSpeakerRoute && limiterEnabled) {
                                 0.3f + intensity * 0.6f
                             } else {
                                 0.5f + intensity * 1.1f
                             }
+                            mbcBand.postGain = basePost * postGainScale
                         }
                         1 -> {
                             mbcBand.attackTime = 8f
                             mbcBand.releaseTime = 85f
                             mbcBand.kneeWidth = 6f
-                            mbcBand.ratio = if (hiRes) 1.35f + intensity * 0.30f else 1.60f + intensity * 0.50f
+                            val baseRatio = if (hiRes) 1.35f + intensity * 0.30f else 1.60f + intensity * 0.50f
+                            mbcBand.ratio = 1.0f + (baseRatio - 1.0f) * ratioScale
                             mbcBand.threshold = -18f - intensity * 5f
-                            mbcBand.postGain = 0.5f + intensity * 1.3f
+                            mbcBand.postGain = (0.5f + intensity * 1.3f) * postGainScale
                         }
                         else -> {
                             mbcBand.attackTime = 5f
                             mbcBand.releaseTime = 70f
                             mbcBand.kneeWidth = 6f
-                            mbcBand.ratio = if (hiRes) 1.45f + intensity * 0.35f else 1.85f + intensity * 0.55f
+                            val baseRatio = if (hiRes) 1.45f + intensity * 0.35f else 1.85f + intensity * 0.55f
+                            mbcBand.ratio = 1.0f + (baseRatio - 1.0f) * ratioScale
                             mbcBand.threshold = -17f - intensity * 4f
-                            mbcBand.postGain = 0.3f + intensity * 1.0f
+                            mbcBand.postGain = (0.3f + intensity * 1.0f) * postGainScale
                         }
                     }
                 } else {
@@ -186,9 +193,15 @@ class DynamicsProcessingEngine(
             runCatching { processor.setMbcAllChannelsTo(mbcStage) }
         }
 
-        // Brickwall anti-clipping limiter
+        // Brickwall anti-clipping limiter (respects driver-aware floor on BesLoudness/OEM DSPs)
         limiterStage.isEnabled = limiterEnabled
-        limiterStage.threshold = limiterThresholdDb.coerceIn(-6f, -0.5f)
+        val driverLimiterFloor = dspProfile?.limiterFloorDb ?: -0.5f
+        val effectiveLimiterDb = if (limiterEnabled) {
+            minOf(limiterThresholdDb, driverLimiterFloor).coerceIn(-6f, -0.5f)
+        } else {
+            limiterThresholdDb.coerceIn(-6f, -0.5f)
+        }
+        limiterStage.threshold = effectiveLimiterDb
         runCatching { processor.setLimiterAllChannelsTo(limiterStage) }
         runCatching { processor.enabled = enabled }
 
@@ -298,6 +311,7 @@ class DynamicsProcessingEngine(
 
 class LegacyAudioEffectEngine(
     private val sessionId: Int,
+    private val dspProfile: ChipsetDspProfile? = null,
     private val onControlLost: ((Int) -> Unit)? = null
 ) : SessionAudioEngine {
     private val equalizer: Equalizer = Equalizer(0, sessionId)
@@ -366,7 +380,9 @@ class LegacyAudioEffectEngine(
         runCatching { equalizer.enabled = enabled }
 
         // Avoid double-bass distortion since bandsDb already carries the low-shelf boost
-        lastSafeBass = (bassStrength * 0.4f).roundToInt().coerceIn(0, 500)
+        val besLoudnessGuard = dspProfile?.hasBesLoudness == true
+        val bassScale = if (besLoudnessGuard) 0.25f else 0.4f
+        lastSafeBass = (bassStrength * bassScale).roundToInt().coerceIn(0, if (besLoudnessGuard) 350 else 500)
         bassBoost?.let { bb ->
             runCatching {
                 if (bb.strengthSupported) {
@@ -379,8 +395,9 @@ class LegacyAudioEffectEngine(
         loudnessEnhancer?.let { le ->
             runCatching {
                 val maxBoost = bandsDb.maxOrNull()?.coerceAtLeast(0f) ?: 0f
+                val baseCapMb = if (besLoudnessGuard) 650 else 850
                 val maxSafeMb = if (limiterEnabled) {
-                    (850 - (maxBoost * 35f).roundToInt()).coerceIn(200, 850)
+                    (baseCapMb - (maxBoost * 35f).roundToInt()).coerceIn(150, baseCapMb)
                 } else {
                     1000
                 }

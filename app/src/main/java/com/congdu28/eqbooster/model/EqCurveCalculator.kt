@@ -15,6 +15,20 @@ object EqCurveCalculator {
     private const val MAX_DECODED_BYTES = 3072
     private const val MAX_PRESET_NAME_LENGTH = 48
 
+    fun resolveSpeakerProtectionLevel(
+        isSpeakerRoute: Boolean,
+        limiterEnabled: Boolean,
+        speakerType: SpeakerType,
+        hasSmartPaHardware: Boolean
+    ): SpeakerProtectionLevel {
+        if (!isSpeakerRoute || !limiterEnabled) return SpeakerProtectionLevel.NONE
+        return when {
+            speakerType == SpeakerType.MONO -> SpeakerProtectionLevel.MONO_STRICT
+            hasSmartPaHardware -> SpeakerProtectionLevel.STEREO_SMARTPA
+            else -> SpeakerProtectionLevel.STEREO_STANDARD
+        }
+    }
+
     fun computeEffectiveBands(
         deviceCurve: List<Float>,
         boostOffsets: List<Float>,
@@ -23,11 +37,20 @@ object EqCurveCalculator {
         trebleStrength: Int = 0,
         brandTuningOffsets: List<Float> = emptyList(),
         brandTuningIntensity: Float = 1.0f,
-        protectSpeakerSubSonic: Boolean = false
+        protectSpeakerSubSonic: Boolean = false,
+        speakerProtectionLevel: SpeakerProtectionLevel = if (protectSpeakerSubSonic) {
+            SpeakerProtectionLevel.STEREO_STANDARD
+        } else {
+            SpeakerProtectionLevel.NONE
+        },
+        dampDuplicateSignature: Boolean = false,
+        softHeadroomGuard: Boolean = false
     ): List<Float> {
         val bassNormalized = (bassStrength.coerceIn(0, 1000)) / 1000f
         val trebleNormalized = (trebleStrength.coerceIn(0, 1000)) / 1000f
-        val intensity = brandTuningIntensity.coerceIn(0f, 1f)
+        // If user picks a SIGNATURE device profile alongside a Brand Tuning, damp brand layer to avoid 2x boost stacking
+        val effectiveBrandIntensity = brandTuningIntensity.coerceIn(0f, 1f) *
+            if (dampDuplicateSignature) 0.45f else 1.0f
         val bassShelf = floatArrayOf(
             3.5f * bassNormalized,
             4.5f * bassNormalized,
@@ -42,23 +65,53 @@ object EqCurveCalculator {
             4.5f * trebleNormalized
         )
 
-        return List(EQ_BAND_COUNT) { idx ->
+        val rawBands = FloatArray(EQ_BAND_COUNT) { idx ->
             val d = deviceCurve.getOrElse(idx) { 0f }
             val b = boostOffsets.getOrElse(idx) { 0f }
-            val bt = brandTuningOffsets.getOrElse(idx) { 0f } * intensity
+            val bt = brandTuningOffsets.getOrElse(idx) { 0f } * effectiveBrandIntensity
             val u = userBands.getOrElse(idx) { 0f }
-            val raw = d + b + bt + u + bassShelf[idx] + trebleShelf[idx]
-            val capped = if (protectSpeakerSubSonic) {
-                when (idx) {
-                    0 -> raw.coerceAtMost(3.0f) // Protect physical phone speaker from 31Hz sub-sonic rattle
-                    1 -> raw.coerceAtMost(9.0f)
-                    else -> raw
-                }
-            } else {
-                raw
-            }
-            capped.coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+            d + b + bt + u + bassShelf[idx] + trebleShelf[idx]
         }
+
+        // Smooth soft-knee ceiling above +11.5 dB prevents stacked presets from flat-clipping at +15 dB
+        if (softHeadroomGuard) {
+            for (i in 0 until EQ_BAND_COUNT) {
+                rawBands[i] = applySoftKneeCeiling(rawBands[i], kneeStartDb = 11.5f, maxDb = 14.5f)
+            }
+        }
+
+        // Hardware-aware sub-sonic speaker protection with harmonic bass transfer (31Hz -> 62Hz)
+        when (speakerProtectionLevel) {
+            SpeakerProtectionLevel.NONE -> Unit
+            SpeakerProtectionLevel.MONO_STRICT -> {
+                rawBands[0] = rawBands[0].coerceAtMost(0.0f)
+                rawBands[1] = rawBands[1].coerceAtMost(4.5f)
+                rawBands[2] = rawBands[2].coerceAtMost(8.0f)
+            }
+            SpeakerProtectionLevel.STEREO_STANDARD -> {
+                val cap31 = 3.0f
+                val trimmed31 = (rawBands[0] - cap31).coerceAtLeast(0f)
+                rawBands[0] = rawBands[0].coerceAtMost(cap31)
+                rawBands[1] = (rawBands[1] + trimmed31 * 0.25f).coerceAtMost(9.0f)
+            }
+            SpeakerProtectionLevel.STEREO_SMARTPA -> {
+                val cap31 = 4.5f
+                val trimmed31 = (rawBands[0] - cap31).coerceAtLeast(0f)
+                rawBands[0] = rawBands[0].coerceAtMost(cap31)
+                rawBands[1] = (rawBands[1] + trimmed31 * 0.25f).coerceAtMost(10.0f)
+            }
+        }
+
+        return List(EQ_BAND_COUNT) { idx ->
+            rawBands[idx].coerceIn(MIN_BAND_GAIN_DB, MAX_BAND_GAIN_DB)
+        }
+    }
+
+    private fun applySoftKneeCeiling(gainDb: Float, kneeStartDb: Float, maxDb: Float): Float {
+        if (gainDb <= kneeStartDb) return gainDb
+        val excess = gainDb - kneeStartDb
+        val headroom = (maxDb - kneeStartDb).coerceAtLeast(0.5f)
+        return kneeStartDb + (excess * headroom) / (excess + headroom)
     }
 
     fun computeEffectivePreAmpDb(
@@ -66,16 +119,20 @@ object EqCurveCalculator {
         loudnessMb: Int,
         deviceRecommendedPreAmp: Float,
         effectiveBands: List<Float>,
-        limiterEnabled: Boolean
+        limiterEnabled: Boolean,
+        driverHeadroomOffsetDb: Float = 0f
     ): Float {
         val loudnessDb = (loudnessMb.coerceIn(0, 1000)) / 100f // up to +10 dB
-        val rawGain = userPreAmpDb + (deviceRecommendedPreAmp * 0.5f) + (loudnessDb * 0.65f)
+        // userPreAmpDb already carries profile's recommended Pre-Amp; avoid double-counting deviceRecommendedPreAmp
+        @Suppress("UNUSED_VARIABLE")
+        val unusedBaseline = deviceRecommendedPreAmp
+        val rawGain = userPreAmpDb + (loudnessDb * 0.65f) + driverHeadroomOffsetDb
         if (!limiterEnabled) {
             return rawGain.coerceIn(-12f, 14f)
         }
 
         val maxBandBoost = max(0f, effectiveBands.maxOrNull() ?: 0f)
-        val safeCap = max(2.0f, 10.5f - (maxBandBoost * 0.55f))
+        val safeCap = max(1.5f, (10.5f + driverHeadroomOffsetDb) - (maxBandBoost * 0.55f))
         return rawGain.coerceIn(-10f, safeCap)
     }
 

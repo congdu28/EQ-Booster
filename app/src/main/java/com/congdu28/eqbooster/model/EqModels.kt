@@ -67,6 +67,27 @@ enum class SpeakerType(val label: String) {
     HEADPHONE("Tai nghe AutoEQ")
 }
 
+enum class SpeakerProtectionLevel {
+    NONE,
+    MONO_STRICT,
+    STEREO_STANDARD,
+    STEREO_SMARTPA
+}
+
+enum class AudioDriverFamily(val displayName: String) {
+    QUALCOMM_AQSTIC("Qualcomm Aqstic / Hexagon"),
+    MEDIATEK_AURISYS("MediaTek Aurisys / BesLoudness"),
+    SAMSUNG_SOUNDALIVE("Samsung SoundAlive / Exynos"),
+    XIAOMI_MISOUND("Xiaomi MiSound / Harman"),
+    OPLUS_OREALITY("OPLUS OReality / Dirac"),
+    VIVO_HIFI("Vivo DeepField / Hi-Fi DAC"),
+    HUAWEI_HISTEN("Huawei / HONOR Histen"),
+    SONY_AUDIO("Sony DSEE / ClearAudio"),
+    ASUS_AUDIOWIZARD("ASUS AudioWizard / Dirac"),
+    GOOGLE_AOC("Google Tensor AoC"),
+    AOSP_STANDARD("Android AOSP AudioFlinger")
+}
+
 enum class ChipsetVendor(val displayName: String, val shortBadge: String) {
     QUALCOMM("Qualcomm Snapdragon (Hexagon DSP)", "Qualcomm"),
     MEDIATEK("MediaTek Dimensity / Helio", "MediaTek"),
@@ -105,7 +126,17 @@ data class ChipsetDspProfile(
     val preferredFrameDurationMs: Float,
     val favorFrequencyResolution: Boolean,
     val hiResMode: Boolean,
-    val tuningSummary: String
+    val tuningSummary: String,
+    val driverFamily: AudioDriverFamily = AudioDriverFamily.AOSP_STANDARD,
+    val oemOptimizationLabel: String = "",
+    val mbcRatioScale: Float = 1.0f,
+    val mbcPostGainScale: Float = 1.0f,
+    val headroomOffsetDb: Float = 0f,
+    val limiterFloorDb: Float = -0.8f,
+    val hasSmartPaHardware: Boolean = false,
+    val hasBesLoudness: Boolean = false,
+    val recommendHybridForOffload: Boolean = false,
+    val detectedDrivers: List<String> = emptyList()
 )
 
 @Immutable
@@ -143,6 +174,7 @@ data class BoostMode(
     val subtitle: String,
     val bandOffsetsDb: List<Float>,
     val suggestedBassStrength: Int = 0,
+    val suggestedTrebleStrength: Int = 0,
     val suggestedLoudnessMb: Int = 0,
     val suggestedVirtualizerStrength: Int = 0
 )
@@ -232,12 +264,14 @@ data class AppSettings(
                     audioBrandTuningId = "bose",
                     audioBrandTuningIntensity = 1.0f,
                     manualEqEnabled = true,
-                    preAmpDb = 1.5f,
-                    bassBoostStrength = 250,
-                    trebleBoostStrength = 150,
-                    loudnessBoostMb = 350,
+                    preAmpDb = 1.0f,
+                    bassBoostStrength = 200,
+                    trebleBoostStrength = 100,
+                    loudnessBoostMb = 300,
+                    virtualizerStrength = 140,
                     limiterEnabled = true,
-                    limiterThresholdDb = -1.0f
+                    limiterThresholdDb = -1.0f,
+                    mbcEnabled = true
                 ),
                 OutputRoute.WIRED_HEADSET to EqProfileSettings(
                     boostModeId = "balanced",
@@ -246,26 +280,28 @@ data class AppSettings(
                     audioBrandTuningIntensity = 1.0f,
                     manualEqEnabled = true,
                     preAmpDb = 0f,
-                    bassBoostStrength = 200,
-                    trebleBoostStrength = 100,
+                    bassBoostStrength = 150,
+                    trebleBoostStrength = 80,
                     loudnessBoostMb = 100,
-                    virtualizerStrength = 150,
+                    virtualizerStrength = 140,
                     limiterEnabled = true,
-                    limiterThresholdDb = -0.8f
+                    limiterThresholdDb = -0.8f,
+                    mbcEnabled = true
                 ),
                 OutputRoute.BLUETOOTH to EqProfileSettings(
-                    boostModeId = "mega_bass",
+                    boostModeId = "balanced",
                     deviceProfileId = "hp_bt_generic",
                     audioBrandTuningId = "bose",
                     audioBrandTuningIntensity = 1.0f,
                     manualEqEnabled = true,
                     preAmpDb = 0.5f,
-                    bassBoostStrength = 350,
-                    trebleBoostStrength = 150,
+                    bassBoostStrength = 250,
+                    trebleBoostStrength = 100,
                     loudnessBoostMb = 150,
-                    virtualizerStrength = 100,
+                    virtualizerStrength = 140,
                     limiterEnabled = true,
-                    limiterThresholdDb = -0.8f
+                    limiterThresholdDb = -0.8f,
+                    mbcEnabled = true
                 ),
                 OutputRoute.USB_AUDIO to EqProfileSettings(
                     boostModeId = "balanced",
@@ -274,11 +310,13 @@ data class AppSettings(
                     audioBrandTuningIntensity = 1.0f,
                     manualEqEnabled = true,
                     preAmpDb = 0f,
-                    bassBoostStrength = 100,
+                    bassBoostStrength = 0,
                     trebleBoostStrength = 0,
                     loudnessBoostMb = 0,
+                    virtualizerStrength = 0,
                     limiterEnabled = true,
-                    limiterThresholdDb = -0.5f
+                    limiterThresholdDb = -0.5f,
+                    mbcEnabled = false
                 )
             )
         }

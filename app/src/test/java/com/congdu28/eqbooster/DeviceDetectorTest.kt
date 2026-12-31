@@ -138,4 +138,66 @@ class DeviceDetectorTest {
         )
         assertEquals("Xiaomi 18 Ultra", futureXiaomi.displayName)
     }
+
+    @Test
+    fun avoidsShortPrefixCollisionsAndDetectsNewOemBrandsAndBluetoothAutoEq() {
+        val profiles = loadCatalog()
+
+        // Redmi Note 14 model code starts with "241" — must match redmi_note_series, NOT xiaomi_flagship
+        val redmiNote14 = DeviceDetector.detectBestProfile(
+            manufacturer = "Xiaomi",
+            brand = "Redmi",
+            model = "24117RN76G",
+            device = "tanzanite",
+            profiles = profiles
+        )
+        assertEquals("redmi_note_series", redmiNote14.matchedProfile.id)
+
+        // OPPO A58 CPH2577 must match oppo_a_series or not falsely match oppo_find_series via "cph2"
+        val oppoA58 = DeviceDetector.detectBestProfile(
+            manufacturer = "OPPO",
+            brand = "OPPO",
+            model = "CPH2577",
+            device = "OP574DL1",
+            profiles = profiles,
+            marketNameProp = "OPPO A58"
+        )
+        assertEquals("oppo_a_series", oppoA58.matchedProfile.id)
+
+        // New brands: Nothing, Motorola, RedMagic, Tecno
+        assertEquals(
+            "nothing_phone_series",
+            DeviceDetector.detectBestProfile("Nothing", "Nothing", "A065", "Pong", profiles).matchedProfile.id
+        )
+        assertEquals(
+            "motorola_edge_g",
+            DeviceDetector.detectBestProfile("motorola", "motorola", "XT2401-1", "eqs", profiles).matchedProfile.id
+        )
+        assertEquals(
+            "nubia_redmagic",
+            DeviceDetector.detectBestProfile("nubia", "nubia", "NX789J", "NX789J", profiles).matchedProfile.id
+        )
+        assertEquals(
+            "transsion_mono",
+            DeviceDetector.detectBestProfile("TECNO", "TECNO", "TECNO Spark 20", "KJ5", profiles).matchedProfile.id
+        )
+
+        // Bluetooth / USB AutoEQ automatic matching
+        assertEquals(
+            "hp_airpods_pro2",
+            DeviceDetector.matchHeadphoneAutoEqProfile("AirPods Pro (2nd Gen)", profiles)?.id
+        )
+        assertEquals(
+            "hp_sony_xm5",
+            DeviceDetector.matchHeadphoneAutoEqProfile("WH-1000XM5", profiles)?.id
+        )
+        assertEquals(
+            "hp_galaxy_buds_pro",
+            DeviceDetector.matchHeadphoneAutoEqProfile("Galaxy Buds2 Pro", profiles)?.id
+        )
+        assertEquals(
+            "hp_chifi_iem",
+            DeviceDetector.matchHeadphoneAutoEqProfile("FiiO KA11 USB DAC", profiles)?.id
+        )
+    }
 }

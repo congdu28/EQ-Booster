@@ -81,6 +81,8 @@ import com.congdu28.eqbooster.model.EQ_BAND_LABELS
 import com.congdu28.eqbooster.model.EqCurveCalculator
 import com.congdu28.eqbooster.model.MAX_BAND_GAIN_DB
 import com.congdu28.eqbooster.model.MIN_BAND_GAIN_DB
+import com.congdu28.eqbooster.model.OutputRoute
+import com.congdu28.eqbooster.model.SpeakerType
 import com.congdu28.eqbooster.ui.components.EqCurveCanvas
 import com.congdu28.eqbooster.ui.components.IosActionButton
 import com.congdu28.eqbooster.ui.components.IosGroupedCard
@@ -100,6 +102,8 @@ import kotlin.math.roundToInt
 fun EqProScreen(
     settings: AppSettings,
     activeDeviceProfile: DeviceProfile,
+    activeOutputRoute: OutputRoute = OutputRoute.SPEAKER,
+    hasSmartPaHardware: Boolean = false,
     onToggleMaster: (Boolean) -> Unit,
     onManualEqToggle: (Boolean) -> Unit,
     onBandChange: (Int, Float) -> Unit,
@@ -121,7 +125,22 @@ fun EqProScreen(
     val effectiveUserBands = remember(profile.manualEqEnabled, profile.userBandGainsDb) {
         if (profile.manualEqEnabled) profile.userBandGainsDb else List(EQ_BAND_COUNT) { 0f }
     }
-    val effectiveBands = remember(activeDeviceProfile, activeBoostMode, activeBrandTuning, profile, effectiveUserBands) {
+    val effectiveBands = remember(
+        activeDeviceProfile,
+        activeBoostMode,
+        activeBrandTuning,
+        profile,
+        effectiveUserBands,
+        activeOutputRoute,
+        hasSmartPaHardware
+    ) {
+        val speakerProtection = EqCurveCalculator.resolveSpeakerProtectionLevel(
+            isSpeakerRoute = activeOutputRoute == OutputRoute.SPEAKER,
+            limiterEnabled = profile.limiterEnabled,
+            speakerType = activeDeviceProfile.speakerType,
+            hasSmartPaHardware = hasSmartPaHardware
+        )
+        val duplicateSignature = activeDeviceProfile.speakerType == SpeakerType.SIGNATURE && activeBrandTuning.id != "none"
         EqCurveCalculator.computeEffectiveBands(
             deviceCurve = activeDeviceProfile.correctionCurve,
             boostOffsets = activeBoostMode.bandOffsetsDb,
@@ -129,7 +148,10 @@ fun EqProScreen(
             bassStrength = profile.bassBoostStrength,
             trebleStrength = profile.trebleBoostStrength,
             brandTuningOffsets = activeBrandTuning.bandOffsetsDb,
-            brandTuningIntensity = profile.audioBrandTuningIntensity
+            brandTuningIntensity = profile.audioBrandTuningIntensity,
+            speakerProtectionLevel = speakerProtection,
+            dampDuplicateSignature = duplicateSignature,
+            softHeadroomGuard = profile.limiterEnabled
         )
     }
     val hasAnyBandAdjustment = remember(profile.userBandGainsDb) {

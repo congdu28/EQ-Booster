@@ -67,6 +67,7 @@ import com.congdu28.eqbooster.model.HardwareAudioInfo
 import com.congdu28.eqbooster.model.OutputRoute
 import com.congdu28.eqbooster.model.ServiceRuntimeState
 import com.congdu28.eqbooster.model.SessionMode
+import com.congdu28.eqbooster.model.SpeakerType
 import com.congdu28.eqbooster.ui.components.AppBrandLogo
 import com.congdu28.eqbooster.ui.components.AudioBrandWordmark
 import com.congdu28.eqbooster.ui.components.AudioSpectrumBadge
@@ -126,7 +127,15 @@ fun BoostDashboardScreen(
     val activeBoostMode = BoostModesCatalog.findById(profile.boostModeId)
     val activeBrandTuning = AudioBrandTuningsCatalog.findById(profile.audioBrandTuningId)
     val isSpeakerRoute = runtimeState.activeOutputRoute == OutputRoute.SPEAKER
-    val previewBands = remember(activeDeviceProfile, activeBoostMode, activeBrandTuning, profile, isSpeakerRoute) {
+    val hasSmartPa = settings.chipsetOptimizationEnabled && hardwareInfo.dspProfile.hasSmartPaHardware
+    val previewBands = remember(activeDeviceProfile, activeBoostMode, activeBrandTuning, profile, isSpeakerRoute, hasSmartPa) {
+        val speakerProtection = EqCurveCalculator.resolveSpeakerProtectionLevel(
+            isSpeakerRoute = isSpeakerRoute,
+            limiterEnabled = profile.limiterEnabled,
+            speakerType = activeDeviceProfile.speakerType,
+            hasSmartPaHardware = hasSmartPa
+        )
+        val duplicateSignature = activeDeviceProfile.speakerType == SpeakerType.SIGNATURE && activeBrandTuning.id != "none"
         EqCurveCalculator.computeEffectiveBands(
             deviceCurve = activeDeviceProfile.correctionCurve,
             boostOffsets = activeBoostMode.bandOffsetsDb,
@@ -135,7 +144,9 @@ fun BoostDashboardScreen(
             trebleStrength = profile.trebleBoostStrength,
             brandTuningOffsets = activeBrandTuning.bandOffsetsDb,
             brandTuningIntensity = profile.audioBrandTuningIntensity,
-            protectSpeakerSubSonic = isSpeakerRoute && profile.limiterEnabled
+            speakerProtectionLevel = speakerProtection,
+            dampDuplicateSignature = duplicateSignature,
+            softHeadroomGuard = profile.limiterEnabled
         )
     }
 

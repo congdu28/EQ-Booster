@@ -416,8 +416,17 @@ fun SettingsScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val latencyLabel = String.format(Locale.US, "%.1f ms", hardwareInfo.audioLatencyMs)
+                            val dsp = hardwareInfo.dspProfile
                             Text("Chip (SoC): ${hardwareInfo.socName}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.textPrimary)
-                            Text("Driver âm thanh: ${hardwareInfo.detectedAudioDriverSummary}", fontSize = 12.sp, color = c.accent)
+                            Text("Họ Driver hãng: ${dsp.driverFamily.displayName}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.accent)
+                            Text("Driver âm thanh: ${hardwareInfo.detectedAudioDriverSummary}", fontSize = 11.5.sp, color = c.textSecondary)
+                            if (dsp.detectedDrivers.isNotEmpty()) {
+                                Text(
+                                    text = "Phần cứng phát hiện: ${dsp.detectedDrivers.joinToString(" • ")}",
+                                    fontSize = 11.sp,
+                                    color = c.textSecondary
+                                )
+                            }
                             Text(
                                 text = "DAC: ${hardwareInfo.outputCaps.maxSampleRateHz} Hz • ${hardwareInfo.outputCaps.bitDepthLabel} • ${hardwareInfo.outputCaps.channelCount} kênh • $latencyLabel" +
                                     if (hardwareInfo.outputCaps.isHiResCapable) " (Hi-Res)" else "",
@@ -425,12 +434,47 @@ fun SettingsScreen(
                                 style = tabular,
                                 color = if (hardwareInfo.outputCaps.isHiResCapable) c.green else c.textSecondary
                             )
+                            val policyMode = if (dsp.favorFrequencyResolution) "Độ phân giải tần số" else "Ổn định thời gian"
+                            val headroomText = if (dsp.headroomOffsetDb < 0f) {
+                                String.format(Locale.US, "%.1f dB", dsp.headroomOffsetDb)
+                            } else {
+                                "0.0 dB"
+                            }
+                            Text(
+                                text = "Chính sách DSP: Khung ${dsp.preferredFrameDurationMs.toInt()}ms • $policyMode • Headroom $headroomText • MBC ${(dsp.mbcRatioScale * 100).toInt()}%" +
+                                    if (dsp.hasSmartPaHardware) " • SmartPA" else "",
+                                fontSize = 11.sp,
+                                style = tabular,
+                                color = c.textSecondary
+                            )
                             Text(
                                 text = "Offload: ${if (hardwareInfo.isOffloadSupported) "Hỗ trợ" else "Không"} • Spatial Audio: ${if (hardwareInfo.isSpatialAudioAvailable) "Có" else "Không"} • ${hardwareInfo.playbackEffectsCount} DSP phát nhạc",
                                 fontSize = 11.sp,
                                 style = tabular,
                                 color = c.textSecondary
                             )
+                        }
+
+                        if (hardwareInfo.dspProfile.recommendHybridForOffload && settings.sessionMode == SessionMode.GLOBAL_MIX) {
+                            IosHairlineDivider()
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Máy hỗ trợ Hardware Audio Offload",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.accent
+                                )
+                                Text(
+                                    text = "Một số ứng dụng như Spotify / Apple Music có thể chạy qua Offload bỏ qua Global Mix. Nếu thấy EQ không ăn trên app nhạc, hãy chuyển sang Hybrid.",
+                                    fontSize = 11.sp,
+                                    color = c.textSecondary
+                                )
+                                IosActionButton(
+                                    label = "Chuyển sang Hybrid ngay",
+                                    isPrimary = false,
+                                    onClick = { onSessionModeChange(SessionMode.HYBRID) }
+                                )
+                            }
                         }
 
                         IosHairlineDivider()

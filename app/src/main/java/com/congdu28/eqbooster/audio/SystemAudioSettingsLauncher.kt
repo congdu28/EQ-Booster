@@ -36,6 +36,12 @@ object SystemAudioSettingsLauncher {
                 "Vào Âm thanh & rung → Hiệu ứng âm thanh (DeepField / Super Audio) để tắt."
             raw.contains("honor") || raw.contains("huawei") ->
                 "Vào Âm thanh & rung → Hiệu ứng âm thanh Histen để tắt."
+            raw.contains("asus") || raw.contains("rog") ->
+                "Vào Âm thanh & rung → AudioWizard để chuyển sang phẳng hoặc tắt."
+            raw.contains("motorola") || raw.contains("moto") ->
+                "Vào Âm thanh & rung → Dolby Atmos để tắt EQ gốc."
+            raw.contains("nubia") || raw.contains("redmagic") || raw.contains("tecno") || raw.contains("infinix") ->
+                "Vào Âm thanh & rung → DTS Sound để tắt bộ chỉnh âm gốc."
             else ->
                 "Tìm mục Hiệu ứng âm thanh / Equalizer / Dolby Atmos trong Cài đặt Âm thanh để tắt."
         }

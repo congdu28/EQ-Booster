@@ -499,12 +499,15 @@ fun DeviceBrandIcon(
             profileId == "hp_redmi_buds" || brandId == "xiaomi" ||
             profileId == "sig_samsung_dolby" ||
             profileId == "hp_marshall_major" ||
+            profileId == "hp_sennheiser_momentum" ||
+            profileId == "hp_anker_soundcore" ||
             profileId == "sig_harman_target" ||
             profileId == "huawei_series" ||
             profileId == "honor_series" || brandId == "honor" ||
             profileId == "google_pixel" ||
             profileId == "oneplus_series" ||
             profileId == "asus_rog" ||
+            brandId == "nothing" || brandId == "motorola" || brandId == "nubia" || brandId == "transsion" ||
             brandId == "oppo" || brandId == "vivo" || brandId == "realme" -> true
         else -> false
     }
@@ -525,6 +528,10 @@ fun DeviceBrandIcon(
             BrandBadgeStyle(Color(0xFF1E1B4B), Color.White, Color(0xFFA5B4FC), Color(0x40FFFFFF))
         profileId == "hp_marshall_major" ->
             BrandBadgeStyle(Color(0xFF1A1714), Color(0xFFE5C158), Color.White, Color(0x70E5C158))
+        profileId == "hp_sennheiser_momentum" ->
+            BrandBadgeStyle(Color(0xFF0F5CA8), Color.White, Color(0xFFBAE6FD), Color(0x40FFFFFF))
+        profileId == "hp_anker_soundcore" ->
+            BrandBadgeStyle(Color(0xFF0284C7), Color.White, Color(0xFFBAE6FD), Color(0x40FFFFFF))
         profileId == "sig_harman_target" ->
             BrandBadgeStyle(Color(0xFF1E293B), Color.White, Color(0xFF38BDF8), Color(0x4038BDF8))
         profileId == "huawei_series" ->
@@ -537,6 +544,14 @@ fun DeviceBrandIcon(
             BrandBadgeStyle(Color(0xFFEB0028), Color.White, Color(0xFFFECDD3), Color(0x40FFFFFF))
         profileId == "asus_rog" ->
             BrandBadgeStyle(Color(0xFFB91C1C), Color.White, Color(0xFFFCA5A5), Color(0x40FFFFFF))
+        brandId == "nothing" ->
+            BrandBadgeStyle(Color(0xFF18181B), Color.White, Color(0xFFEF4444), Color(0x40FFFFFF))
+        brandId == "motorola" ->
+            BrandBadgeStyle(Color(0xFF0F172A), Color(0xFF38BDF8), Color(0xFF38BDF8), Color(0x4038BDF8))
+        brandId == "nubia" ->
+            BrandBadgeStyle(Color(0xFF991B1B), Color.White, Color(0xFFFCA5A5), Color(0x40FFFFFF))
+        brandId == "transsion" ->
+            BrandBadgeStyle(Color(0xFF1D4ED8), Color.White, Color(0xFF93C5FD), Color(0x40FFFFFF))
         brandId == "oppo" ->
             BrandBadgeStyle(Color(0xFF046A38), Color.White, Color(0xFFA7F3D0), Color(0x40FFFFFF))
         brandId == "vivo" ->
@@ -576,6 +591,7 @@ fun DeviceBrandIcon(
             profileId == "hp_galaxy_buds_pro" -> R.drawable.ic_logo_samsung
             profileId == "hp_jbl_tune_live" || profileId == "sig_jbl_bass" -> R.drawable.ic_logo_jbl
             profileId == "hp_bose_qc_ultra" -> R.drawable.ic_logo_bose
+            profileId == "hp_sennheiser_momentum" -> R.drawable.ic_logo_sennheiser
             profileId == "hp_redmi_buds" -> R.drawable.ic_logo_xiaomi
             profileId == "sig_samsung_dolby" -> R.drawable.ic_logo_dolby
             profileId == "huawei_series" -> R.drawable.ic_logo_huawei
@@ -610,6 +626,36 @@ fun DeviceBrandIcon(
             )
             brandId == "realme" -> Text(
                 text = "R",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = fg
+            )
+            profileId == "hp_anker_soundcore" -> Text(
+                text = "SC",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = fg
+            )
+            brandId == "nothing" -> Text(
+                text = "N",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = fg
+            )
+            brandId == "motorola" -> Text(
+                text = "M",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = fg
+            )
+            brandId == "nubia" -> Text(
+                text = "RM",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = fg
+            )
+            brandId == "transsion" -> Text(
+                text = "T",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = fg
